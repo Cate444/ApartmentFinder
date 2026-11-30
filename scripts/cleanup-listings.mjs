@@ -1,7 +1,8 @@
 // Keeps saved listings accurate.
 //
 //   1. Fix cities: re-derive each listing's city from its typed street address (instant, no web requests).
-//   2. Find removed posts: open every active listing; Craigslist answers deleted/expired posts with
+//   2. Hide repeat posts of the same unit (see lib/dedupe.js).
+//   3. Find removed posts: open every active listing; Craigslist answers deleted/expired posts with
 //      HTTP 404/410, and those are marked is_active = false. Rows are kept (not deleted) so their price
 //      history survives and a re-crawl can't re-add a stale post; every page already hides inactive ones.
 //
@@ -10,6 +11,7 @@
 //   npm run listings:cleanup -- --cities-only
 import { createClient } from "@supabase/supabase-js";
 import { cityFromAddress } from "../lib/address.js";
+import { hideDuplicateListings } from "../lib/dedupe.js";
 
 const USER_AGENT = "ApartmentFinder/0.1 (student class project; low-rate crawler)";
 const DELAY_MS = 1500;
@@ -48,9 +50,16 @@ for (const [k, n] of Object.entries(changes).sort((a, b) => b[1] - a[1])) consol
 if (citiesOnly) process.exit(0);
 
 // ---------------------------------------------------------------------------
-// 2. Removed posts
+// 2. Repeat posts
 // ---------------------------------------------------------------------------
-const active = listings.filter((l) => l.is_active && l.url);
+console.log(`\nHid ${await hideDuplicateListings(supabase)} repeat post(s) of the same unit`);
+
+// ---------------------------------------------------------------------------
+// 3. Removed posts
+// ---------------------------------------------------------------------------
+const { data: stillActive, error: e2 } = await supabase.from("listings").select("id, url").eq("is_active", true).range(0, 9999);
+if (e2) throw new Error(e2.message);
+const active = stillActive.filter((l) => l.url);
 console.log(`\nChecking ${active.length} active listings for removed posts…`);
 const counts = { live: 0, removed: 0, unsure: 0 };
 for (const [i, l] of active.entries()) {

@@ -15,6 +15,7 @@
 import * as cheerio from "cheerio";
 import { createClient } from "@supabase/supabase-js";
 import { cityFromAddress } from "../lib/address.js";
+import { hideDuplicateListings } from "../lib/dedupe.js";
 
 const SEARCH_URL = "https://www.craigslist.org/search/area/provo?cat=apa";
 const SOURCE_NAME = "Craigslist Provo/Orem"; // must match a row in the sources table (seed.sql)
@@ -320,5 +321,7 @@ for (const [i, r] of toFetch.entries()) {
 
 if (!dryRun) {
   await supabase.from("sources").update({ last_run_at: new Date().toISOString() }).eq("id", sourceId);
+  // The refresh above re-activates every listing still on the search page, repeat posts included
+  console.log(`Hid ${await hideDuplicateListings(supabase)} repeat post(s) of the same unit`);
 }
 console.log(`\nDone: ${counts.saved} ${dryRun ? "parsed" : "saved"}, ${counts.skipped} skipped, ${counts.failed} failed`);
