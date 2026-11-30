@@ -56,8 +56,14 @@ export default function Home() {
         Mid-term housing, ranked by the true cost of your stay.
       </p>
       <Link
-        href="/searches/new"
+        href="/listings"
         className="mt-6 inline-block rounded-md bg-foreground px-4 py-2 font-medium text-background"
+      >
+        Browse listings
+      </Link>
+      <Link
+        href="/searches/new"
+        className="ml-3 mt-6 inline-block rounded-md border border-black/15 px-4 py-2 font-medium dark:border-white/20"
       >
         + New search
       </Link>

@@ -14,6 +14,7 @@
 // which is saved in raw_text so a later AI step can extract them.
 import * as cheerio from "cheerio";
 import { createClient } from "@supabase/supabase-js";
+import { cityFromAddress } from "../lib/address.js";
 
 const SEARCH_URL = "https://www.craigslist.org/search/area/provo?cat=apa";
 const SOURCE_NAME = "Craigslist Provo/Orem"; // must match a row in the sources table (seed.sql)
@@ -177,7 +178,8 @@ function parseListingPage(html, url) {
       description,
       raw_text: description,
       address: street || [addr.streetAddress, addr.addressLocality].filter(Boolean).join(", ") || null,
-      city: addr.addressLocality || null,
+      // The typed street address beats Craigslist's area-based city (e.g. Orem listings tagged "Vineyard")
+      city: cityFromAddress(street) ?? (addr.addressLocality || null),
       state: addr.addressRegion || "UT",
       lat: toNumber($("#map").attr("data-latitude")) ?? toNumber(ld.latitude),
       lng: toNumber($("#map").attr("data-longitude")) ?? toNumber(ld.longitude),
