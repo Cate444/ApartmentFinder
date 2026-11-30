@@ -124,6 +124,7 @@ price-drop alerts.
 |---|---|
 | 1. Repo, Next.js scaffold, Supabase, schema + seed user | ✅ Done 11/16/2026 |
 | 2. Search criteria form | ⏭ Next |
+| Rentler crawler (`npm run crawl:rentler`, 17 Utah County cities, ~600 listings) | ✅ Done 11/30/2026 |
 
 ### How to run
 - `npm run dev`, then open http://localhost:3000 (the home page shows database status)

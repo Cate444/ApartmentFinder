@@ -12,5 +12,6 @@ insert into sources (name, kind, base_url) values
   ('Facebook Marketplace',      'paste',   'https://www.facebook.com/marketplace'),
   ('KSL Classifieds',           'scraper', 'https://classifieds.ksl.com'),
   ('Craigslist Provo/Orem',     'scraper', 'https://provo.craigslist.org'),
+  ('Rentler',                   'scraper', 'https://www.rentler.com'),
   ('Apartment complex website', 'scraper', null)
 on conflict (name) do nothing;

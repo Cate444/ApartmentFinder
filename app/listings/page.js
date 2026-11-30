@@ -3,7 +3,10 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { db } from "@/lib/supabase";
 import { stayCost, sampleTerms } from "@/lib/cost";
+import { fillMissingCommutes } from "@/lib/commute";
+import { DEFAULT_USER_ID } from "@/lib/constants";
 import CityChart from "./city-chart";
+import CommutePoints from "./commute-points";
 
 export const metadata = { title: "Listings · ApartmentFinder" };
 
@@ -14,6 +17,11 @@ const isCoupleFriendly = (l) =>
   l.rental_type !== "private_room" &&
   l.rental_type !== "shared_room" &&
   l.occupancy !== "singles_only";
+
+// True when no limits are set, or the value is known and within them
+const inRange = (value, min, max) =>
+  (min == null && max == null) ||
+  (value != null && (min == null || Number(value) >= min) && (max == null || Number(value) <= max));
 
 const median = (xs) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -121,6 +129,11 @@ function ListingCard({ l, months }) {
           </a>
           <p className="mt-0.5 text-sm opacity-70">{facts.join(" · ")}</p>
           <div className="mt-2 flex flex-wrap gap-2">
+            {l.source?.name && (
+              <span className="rounded-full border border-black/15 px-2 py-0.5 text-xs opacity-80 dark:border-white/20">
+                Found on {l.source.name}
+              </span>
+            )}
             <TermsBadge terms={terms} cost={cost} />
             {l.lease_terms?.short_term_notes && (
               <span className="rounded-full bg-black/5 px-2 py-0.5 text-xs dark:bg-white/10">
@@ -143,6 +156,13 @@ function ListingCard({ l, months }) {
           ) : (
             <div className="text-sm opacity-70">{money(l.base_rent)}/mo · no short lease</div>
           )}
+          {l.longest && (
+            <div className="mt-1 text-xs" title={l.allCommutes}>
+              🚗 Longest: <span className="font-semibold tabular-nums">{l.longest.minutes} min</span> to{" "}
+              {l.longest.label}
+            </div>
+          )}
+          {l.commuteMissing && <div className="mt-1 text-xs opacity-60">🚗 Commute unknown (no map location)</div>}
         </div>
       </div>
 
@@ -174,6 +194,21 @@ function ListingCard({ l, months }) {
   );
 }
 
+// A "min – max" pair of number boxes, e.g. Beds 1 – 3
+function RangeInputs({ label, minName, maxName, step, min, max, input }) {
+  const box = `${input} w-16`;
+  return (
+    <fieldset className="text-xs font-medium">
+      <legend>{label} (min – max)</legend>
+      <div className="flex items-center gap-1">
+        <input name={minName} aria-label={`${label} min`} type="number" min="0" step={step} defaultValue={min ?? ""} className={box} />
+        <span className="mt-1 opacity-60">–</span>
+        <input name={maxName} aria-label={`${label} max`} type="number" min="0" step={step} defaultValue={max ?? ""} className={box} />
+      </div>
+    </fieldset>
+  );
+}
+
 function Filters({ f, cities }) {
   const input = "mt-1 rounded-md border border-black/15 bg-transparent px-2 py-1.5 text-sm dark:border-white/20";
   return (
@@ -192,9 +227,18 @@ function Filters({ f, cities }) {
         Max rent ($/mo)
         <input name="max" type="number" min="0" step="50" defaultValue={f.max ?? ""} className={`${input} block w-28`} />
       </label>
-      <label className="text-xs font-medium">
-        Beds (min)
-        <input name="beds" type="number" min="0" step="1" defaultValue={f.beds ?? ""} className={`${input} block w-20`} />
+      <RangeInputs label="Beds" minName="beds" maxName="bedsMax" step="1" min={f.beds} max={f.bedsMax} input={input} />
+      <RangeInputs label="Baths" minName="baths" maxName="bathsMax" step="0.5" min={f.baths} max={f.bathsMax} input={input} />
+      <label className="text-xs font-medium" title="Hides listings whose longest drive to any commute point is over this">
+        Max commute (min)
+        <input
+          name="commute"
+          type="number"
+          min="1"
+          step="1"
+          defaultValue={f.maxCommute ?? ""}
+          className={`${input} block w-24`}
+        />
       </label>
       <label className="text-xs font-medium">
         City
@@ -214,6 +258,55 @@ function Filters({ f, cities }) {
   );
 }
 
+// The user's commute points plus drive times from every listing to each (Map listing id → Map point id → minutes).
+// Listings crawled since the last visit get their drive times looked up here, once.
+async function loadCommutes(listings) {
+  const empty = { points: [], commutesByListing: new Map(), commuteNote: null };
+  const { data: points, error } = await db()
+    .from("destinations")
+    .select("id, label, address, lat, lng")
+    .eq("user_id", DEFAULT_USER_ID)
+    .order("created_at");
+  if (error) return { ...empty, commuteNote: `Commute points unavailable (did you run migration 005?): ${error.message}` };
+  if (!points.length) return empty;
+
+  const loadSaved = async () => {
+    const byListing = new Map();
+    for (let from = 0; ; from += 1000) {
+      const { data, error: e } = await db()
+        .from("commutes")
+        .select("listing_id, destination_id, minutes")
+        .in("destination_id", points.map((p) => p.id))
+        .order("listing_id")
+        .order("destination_id") // a stable order so pages don't overlap
+        .range(from, from + 999);
+      if (e) throw new Error(e.message);
+      for (const c of data) {
+        if (!byListing.has(c.listing_id)) byListing.set(c.listing_id, new Map());
+        byListing.get(c.listing_id).set(c.destination_id, c.minutes);
+      }
+      if (data.length < 1000) break;
+    }
+    return byListing;
+  };
+
+  let commutesByListing = new Map();
+  try {
+    commutesByListing = await loadSaved();
+    const known = new Set();
+    for (const [lid, m] of commutesByListing) for (const pid of m.keys()) known.add(`${lid}|${pid}`);
+    // Add the new times directly: re-reading the table here would get Next's memoized (stale) response
+    for (const c of await fillMissingCommutes(listings, points, known)) {
+      if (!commutesByListing.has(c.listing_id)) commutesByListing.set(c.listing_id, new Map());
+      commutesByListing.get(c.listing_id).set(c.destination_id, c.minutes);
+    }
+    return { points, commutesByListing, commuteNote: null };
+  } catch (e) {
+    // Keep whatever drive times were already saved
+    return { points, commutesByListing, commuteNote: `Some drive times are missing: ${e.message}` };
+  }
+}
+
 async function Feed({ searchParams }) {
   await connection();
   const p = await searchParams;
@@ -222,7 +315,11 @@ async function Feed({ searchParams }) {
     months: Math.min(12, Math.max(1, num(p.months) ?? 4)),
     max: num(p.max),
     beds: num(p.beds),
+    bedsMax: num(p.bedsMax),
+    baths: num(p.baths),
+    bathsMax: num(p.bathsMax),
     city: p.city || null,
+    maxCommute: num(p.commute),
     sample: p.sample === "1",
   };
 
@@ -230,7 +327,7 @@ async function Feed({ searchParams }) {
     db()
       .from("listings")
       .select(
-        "id, url, title, city, base_rent, beds, baths, level, furnished, pets_allowed, rental_type, occupancy, is_housing, utilities_type, utilities_monthly, lease_terms, vendor_id"
+        "id, url, title, city, lat, lng, base_rent, beds, baths, level, furnished, pets_allowed, rental_type, occupancy, is_housing, utilities_type, utilities_monthly, lease_terms, vendor_id, source:sources(name)"
       )
       .eq("is_active", true),
     db().from("vendors").select("id, name, short_term_policy, short_term_monthly_premium, short_term_flat_fee"),
@@ -241,20 +338,38 @@ async function Feed({ searchParams }) {
   const listings = listingsRes.data;
   const vendors = vendorsRes.data;
   const vendorById = new Map(vendors.map((v) => [v.id, v]));
+  const { points, commutesByListing, commuteNote } = await loadCommutes(listings);
 
   const feed = listings
     .filter(isCoupleFriendly)
     .filter((l) => Number(l.base_rent) > 0)
     .filter((l) => f.max == null || Number(l.base_rent) <= f.max)
-    .filter((l) => f.beds == null || Number(l.beds) >= f.beds)
+    // Beds/baths ranges. A listing with an unknown count is hidden once that range is set.
+    .filter((l) => inRange(l.beds, f.beds, f.bedsMax))
+    .filter((l) => inRange(l.baths, f.baths, f.bathsMax))
     .filter((l) => !f.city || l.city === f.city)
     .map((l) => {
       const vendor = vendorById.get(l.vendor_id);
       // Real recorded terms always win; sample terms only fill gaps, and only when asked for
       let terms = vendor && vendor.short_term_policy !== "unknown" ? vendor : null;
       if (!terms && f.sample) terms = sampleTerms(l.vendor_id ?? l.id);
-      return { ...l, vendor_name: vendor?.name, terms, cost: stayCost(l, terms, f.months) };
-    });
+      // Longest drive among the commute points (the one that decides whether a place works)
+      const drives = points
+        .map((p) => ({ label: p.label, minutes: commutesByListing.get(l.id)?.get(p.id) }))
+        .filter((d) => d.minutes != null);
+      const longest = drives.length ? drives.reduce((a, b) => (b.minutes > a.minutes ? b : a)) : null;
+      return {
+        ...l,
+        vendor_name: vendor?.name,
+        terms,
+        cost: stayCost(l, terms, f.months),
+        longest,
+        allCommutes: drives.map((d) => `${d.label}: ${d.minutes} min`).join("\n"),
+        commuteMissing: points.length > 0 && !longest,
+      };
+    })
+    // Max commute: hide anything whose longest drive is too long, or whose drive time is unknown
+    .filter((l) => f.maxCommute == null || !points.length || (l.longest && l.longest.minutes <= f.maxCommute));
 
   // Known totals first (cheapest first), then unknown (by base total), then "12-month only"
   const rank = { known: 0, unknown: 1, refuses: 2 };
@@ -270,6 +385,13 @@ async function Feed({ searchParams }) {
   return (
     <>
       <Overview listings={listings} vendors={vendors} />
+      <CommutePoints points={points} />
+      {commuteNote && <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">{commuteNote}</p>}
+      {f.maxCommute != null && !points.length && (
+        <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+          Max commute isn&apos;t doing anything yet: add a commute point first.
+        </p>
+      )}
       <Filters f={f} cities={cities} />
 
       {f.sample && (
