@@ -11,6 +11,7 @@
     "crawl:craigslist": "node --env-file=.env.local scripts/crawl-craigslist.mjs",
     "crawl:rentler": "node --env-file=.env.local scripts/crawl-rentler.mjs",
     "enrich": "node --env-file=.env.local scripts/enrich-listings.mjs",
+    "vendors:attach": "node --env-file=.env.local scripts/attach-landlords.mjs",
     "listings:cleanup": "node --env-file=.env.local scripts/cleanup-listings.mjs",
     "refresh": "npm run listings:cleanup && npm run crawl:craigslist -- --limit 400 && npm run crawl:rentler -- --limit 600 && npm run enrich"
   },

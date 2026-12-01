@@ -3,25 +3,15 @@
 import { useState } from "react";
 
 // Horizontal bar chart: couple-friendly units per city. One series, so no legend (the title names it).
-// Colors from the dataviz reference palette (series-1 blue), with separate light/dark steps.
+// Series color is the brand red; the app is always light, so there is no dark-mode palette.
 const styles = `
 .viz-root {
-  --series-1: #2a78d6;
+  --series-1: #d01c35;
   --text-primary: #0b0b0b;
   --text-secondary: #52514e;
   --grid: #e4e3df;
   --tooltip-bg: #ffffff;
   --tooltip-border: #d6d5d0;
-}
-@media (prefers-color-scheme: dark) {
-  .viz-root {
-    --series-1: #3987e5;
-    --text-primary: #f0efec;
-    --text-secondary: #c3c2b7;
-    --grid: #383835;
-    --tooltip-bg: #232322;
-    --tooltip-border: #44443f;
-  }
 }
 `;
 

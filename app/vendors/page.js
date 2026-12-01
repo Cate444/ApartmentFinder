@@ -131,6 +131,10 @@ async function CallSheet() {
   // Most couple-friendly units first: those calls are worth the most
   const byPriority = (a, b) => b.eligible.length - a.eligible.length || a.name.localeCompare(b.name);
   const toCall = vendors.filter((v) => v.eligible.length > 0).sort(byPriority);
+  // Landlords with a single listing (mostly private owners from Rentler) go in their own folded list,
+  // so the companies whose one answer covers many units stay at the top
+  const multi = toCall.filter((v) => v.eligible.length > 1);
+  const single = toCall.filter((v) => v.eligible.length === 1);
   const studentOnly = vendors.filter((v) => v.eligible.length === 0).sort(byPriority);
   const asked = toCall.filter((v) => v.short_term_policy !== "unknown").length;
 
@@ -144,10 +148,24 @@ async function CallSheet() {
       </p>
 
       <ul className="mt-6 space-y-6">
-        {toCall.map((v) => (
+        {multi.map((v) => (
           <VendorCard key={v.id} vendor={v} />
         ))}
       </ul>
+
+      {single.length > 0 && (
+        <details className="mt-10">
+          <summary className="cursor-pointer text-sm opacity-70">
+            {single.length} landlord{single.length === 1 ? "" : "s"} with one couple-friendly listing (
+            {single.filter((v) => v.short_term_policy !== "unknown").length} asked)
+          </summary>
+          <ul className="mt-4 space-y-6">
+            {single.map((v) => (
+              <VendorCard key={v.id} vendor={v} />
+            ))}
+          </ul>
+        </details>
+      )}
 
       {studentOnly.length > 0 && (
         <details className="mt-10">

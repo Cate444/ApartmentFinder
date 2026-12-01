@@ -1,8 +1,12 @@
 @import "tailwindcss";
 
+/* Red and white theme. Always light: the app ignores the OS dark-mode setting so the brand colors
+   stay the same everywhere. `dark:` classes only apply inside an element with class "dark" (never used). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #1f1416;
 }
 
 @theme inline {
@@ -10,17 +14,74 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
+  --font-display: var(--font-display-serif);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  /* Brand red */
+  --color-brand-50: #fff1f2;
+  --color-brand-100: #ffe0e3;
+  --color-brand-200: #ffc6cc;
+  --color-brand-300: #fe9aa5;
+  --color-brand-400: #f95f71;
+  --color-brand-500: #ee3349;
+  --color-brand-600: #d01c35;
+  --color-brand-700: #ae132b;
+  --color-brand-800: #91142a;
+  --color-brand-900: #7c1529;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Soft red wash behind the page */
+.brand-backdrop {
+  background:
+    radial-gradient(60rem 30rem at 10% -10%, var(--color-brand-100), transparent 60%),
+    radial-gradient(50rem 25rem at 110% 10%, var(--color-brand-50), transparent 60%),
+    #fff;
+}
+
+/* Loading screen animations */
+@keyframes af-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes af-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.25; }
+  50% { transform: scaleX(0.7); opacity: 0.12; }
+}
+@keyframes af-window {
+  0%, 40% { fill: var(--color-brand-100); }
+  50%, 90% { fill: #ffd166; }
+}
+@keyframes af-progress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+@keyframes af-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes af-shimmer {
+  100% { transform: translateX(100%); }
+}
+.af-bob { animation: af-bob 2.4s ease-in-out infinite; }
+.af-shadow { animation: af-shadow 2.4s ease-in-out infinite; transform-origin: center; }
+.af-window { animation: af-window 3.2s ease-in-out infinite; }
+.af-window-2 { animation-delay: 0.8s; }
+.af-window-3 { animation-delay: 1.6s; }
+.af-progress { animation: af-progress 1.6s ease-in-out infinite; }
+.af-fade-up { animation: af-fade-up 0.4s ease-out both; }
+.af-shimmer { position: relative; overflow: hidden; }
+.af-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.7), transparent);
+  animation: af-shimmer 1.4s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .af-bob, .af-shadow, .af-window, .af-progress, .af-shimmer::after { animation: none; }
 }

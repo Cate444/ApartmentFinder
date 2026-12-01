@@ -1,85 +1,160 @@
 "use server";
 
-// Server Actions for searches.
-// Step 1 (now): validate the form and return a summary.
-// Step 2 (next): insert the row into the `searches` table.
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/supabase";
+import { DEFAULT_USER_ID } from "@/lib/constants";
+import { geocode, geocodePause } from "@/lib/commute";
+import { AMENITY_OPTIONS, CITY_OPTIONS } from "@/lib/search";
 
-const FURNISHED_OPTIONS = ["any", "furnished", "unfurnished"];
+// NOTE: there are no logins yet (phase 1, run locally), so anyone who can reach the app can call
+// these actions. Add an auth check here before the app is ever deployed publicly.
 
-// Turns "" into null and "1,500" into 1500. Returns NaN for junk so we can flag it.
+const AMENITY_KEYS = AMENITY_OPTIONS.map(([k]) => k);
+
+// "" / null / "any" → null (don't care), "1,500" → 1500, junk → NaN (flagged below)
 function toNumber(value) {
   const s = String(value ?? "").replace(/[$,\s]/g, "");
-  return s === "" ? null : Number(s);
+  return s === "" || s === "any" ? null : Number(s);
 }
 
-// Reads the form into the shape of a `searches` row, plus a list of problems.
-function parseSearchForm(formData) {
+// Raw answers (from the survey or the results-page form) → a searches row + problems found.
+// Anything left blank means "don't care" and is stored as null / 'any' / false / [].
+function parseCriteria(raw) {
   const errors = {};
-  const get = (key) => String(formData.get(key) ?? "").trim();
-
-  const search = {
-    name: get("name"),
-    start_date: get("start_date"),
-    end_date: get("end_date"),
-    date_flex_days: toNumber(get("date_flex_days")) ?? 0,
-    min_price: toNumber(get("min_price")),
-    max_price: toNumber(get("max_price")),
-    beds_min: toNumber(get("beds_min")),
-    baths_min: toNumber(get("baths_min")),
-    furnished: get("furnished") || "any",
-    needs_pets: formData.get("needs_pets") === "on",
-    cities: get("cities")
-      .split(",")
-      .map((c) => c.trim())
-      .filter(Boolean),
+  const row = {
+    stay_months: toNumber(raw.stay_months),
+    start_date: raw.start_date || null,
+    min_price: toNumber(raw.min_price),
+    max_price: toNumber(raw.max_price),
+    beds_min: toNumber(raw.beds_min),
+    beds_max: toNumber(raw.beds_max),
+    baths_min: toNumber(raw.baths_min),
+    baths_max: toNumber(raw.baths_max),
+    max_commute_minutes: toNumber(raw.max_commute_minutes),
+    furnished: ["furnished", "unfurnished"].includes(raw.furnished) ? raw.furnished : "any",
+    needs_pets: raw.needs_pets === true || raw.needs_pets === "on" || raw.needs_pets === "yes",
+    cities: (raw.cities ?? []).filter((c) => CITY_OPTIONS.includes(c)),
+    must_haves: (raw.must_haves ?? []).filter((a) => AMENITY_KEYS.includes(a)),
   };
 
-  if (!search.name) errors.name = "Give the search a name.";
-  if (!search.start_date) errors.start_date = "Pick a move-in date.";
-  if (!search.end_date) errors.end_date = "Pick a move-out date.";
-  if (search.start_date && search.end_date && search.end_date <= search.start_date) {
-    errors.end_date = "Move-out must be after move-in.";
-  }
-
-  for (const key of ["date_flex_days", "min_price", "max_price", "beds_min", "baths_min"]) {
-    const n = search[key];
+  for (const key of ["min_price", "max_price", "beds_min", "beds_max", "baths_min", "baths_max"]) {
+    const n = row[key];
     if (n !== null && (Number.isNaN(n) || n < 0)) errors[key] = "Enter a number 0 or higher.";
   }
-  if (
-    search.min_price !== null &&
-    search.max_price !== null &&
-    !errors.min_price &&
-    !errors.max_price &&
-    search.min_price > search.max_price
-  ) {
-    errors.max_price = "Max price must be at least the min price.";
+  if (row.stay_months !== null && !(Number.isInteger(row.stay_months) && row.stay_months >= 1 && row.stay_months <= 24)) {
+    errors.stay_months = "Stay length is 1 to 24 months.";
   }
-
-  if (!FURNISHED_OPTIONS.includes(search.furnished)) errors.furnished = "Pick an option.";
-
-  return { search, errors };
+  if (row.max_commute_minutes !== null && !(Number.isInteger(row.max_commute_minutes) && row.max_commute_minutes > 0)) {
+    errors.max_commute_minutes = "Whole minutes, 1 or more.";
+  }
+  if (row.start_date && Number.isNaN(Date.parse(row.start_date))) errors.start_date = "Pick a real date.";
+  const pairs = [
+    ["min_price", "max_price", "Max rent must be at least the min."],
+    ["beds_min", "beds_max", "Max beds must be at least the min."],
+    ["baths_min", "baths_max", "Max baths must be at least the min."],
+  ];
+  for (const [lo, hi, msg] of pairs) {
+    if (!errors[lo] && !errors[hi] && row[lo] !== null && row[hi] !== null && row[lo] > row[hi]) errors[hi] = msg;
+  }
+  return { row, errors };
 }
 
-// Length of the stay in months, rounded to one decimal (used in the summary).
-function stayMonths(start, end) {
-  const days = (new Date(end) - new Date(start)) / 86_400_000;
-  return Math.round((days / 30.44) * 10) / 10;
-}
-
-export async function previewSearch(prevState, formData) {
-  const { search, errors } = parseSearchForm(formData);
-
+// ---------------------------------------------------------------------------
+// New search (end of the survey)
+// ---------------------------------------------------------------------------
+export async function createSearch(prevState, formData) {
+  let answers;
+  try {
+    answers = JSON.parse(String(formData.get("answers") ?? "{}"));
+  } catch {
+    return { ok: false, message: "Something went wrong reading your answers. Please try again." };
+  }
+  const { row, errors } = parseCriteria(answers);
   if (Object.keys(errors).length) {
-    return { ok: false, errors, message: "Please fix the highlighted fields." };
+    return { ok: false, message: Object.values(errors).join(" "), errors };
   }
 
-  return {
-    ok: true,
-    errors: {},
-    message: `Looks good: "${search.name}", about ${stayMonths(
-      search.start_date,
-      search.end_date
-    )} months. (Saving comes in step 2.)`,
-    search,
-  };
+  // Find each commute point on the map (points picked from earlier searches already have coordinates)
+  const points = [];
+  for (const p of answers.points ?? []) {
+    const label = String(p.label ?? "").trim();
+    const address = String(p.address ?? "").trim();
+    if (!label || !address) continue;
+    if (Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
+      points.push({ label, address, lat: p.lat, lng: p.lng, city: p.city ?? null });
+      continue;
+    }
+    if (points.length) await geocodePause();
+    let place;
+    try {
+      place = await geocode(address);
+    } catch (e) {
+      return { ok: false, message: e.message, step: "commute" };
+    }
+    if (!place) {
+      return {
+        ok: false,
+        step: "commute",
+        message: `Couldn't find "${address}" on the map. Try adding the city, e.g. "123 Main St, Lehi, UT".`,
+      };
+    }
+    points.push({ label, address, lat: place.lat, lng: place.lng, city: place.city });
+  }
+
+  const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const { data: search, error } = await db()
+    .from("searches")
+    .insert({ ...row, user_id: DEFAULT_USER_ID, name: String(answers.name ?? "").trim() || `Search from ${today}` })
+    .select("id")
+    .single();
+  if (error) return { ok: false, message: `Couldn't save the search: ${error.message}` };
+
+  if (points.length) {
+    const { error: e2 } = await db()
+      .from("destinations")
+      .insert(points.map((p) => ({ ...p, search_id: search.id, user_id: DEFAULT_USER_ID })));
+    if (e2) return { ok: false, message: `Saved the search, but not its commute points: ${e2.message}` };
+  }
+
+  redirect(`/searches/${search.id}/results`);
+}
+
+// ---------------------------------------------------------------------------
+// Adjusting a search from its results page
+// ---------------------------------------------------------------------------
+export async function updateSearch(prevState, formData) {
+  const id = String(formData.get("search_id") ?? "");
+  const raw = Object.fromEntries(formData);
+  raw.cities = formData.getAll("cities");
+  raw.must_haves = formData.getAll("must_haves");
+  const { row, errors } = parseCriteria(raw);
+  if (Object.keys(errors).length) return { ok: false, errors, message: "Please fix the highlighted fields." };
+
+  const name = String(formData.get("name") ?? "").trim();
+  const { error } = await db()
+    .from("searches")
+    .update({ ...row, ...(name && { name }), last_run_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("user_id", DEFAULT_USER_ID);
+  if (error) return { ok: false, errors: {}, message: `Couldn't save: ${error.message}` };
+
+  refresh();
+  return { ok: true, errors: {}, message: "Results updated ✓" };
+}
+
+// ---------------------------------------------------------------------------
+// Previous searches
+// ---------------------------------------------------------------------------
+export async function searchAgain(formData) {
+  const id = String(formData.get("search_id") ?? "");
+  await db().from("searches").update({ last_run_at: new Date().toISOString() }).eq("id", id).eq("user_id", DEFAULT_USER_ID);
+  redirect(`/searches/${id}/results`);
+}
+
+export async function deleteSearch(formData) {
+  const id = String(formData.get("search_id") ?? "");
+  // Its commute points and their drive times go too (on delete cascade)
+  await db().from("searches").delete().eq("id", id).eq("user_id", DEFAULT_USER_ID);
+  redirect("/searches");
 }

@@ -1,6 +1,6 @@
 # ERD — ApartmentFinder (current)
 
-This is the database as built through migration 005. The [initial ERD in PROPOSAL.md](PROPOSAL.md#initial-erd) is the original 11/16 design. It is kept as submitted.
+This is the database as built through migration 007. The [initial ERD in PROPOSAL.md](PROPOSAL.md#initial-erd) is the original 11/16 design. It is kept as submitted.
 
 **What changed since the proposal.** A user interview on 11/18 showed that short-term pricing is set by the **vendor** (the property manager), not by each listing. One answer from a vendor ("+$150/mo for leases under 12 months") applies to every unit they manage. So the design gained:
 
@@ -8,7 +8,11 @@ This is the database as built through migration 005. The [initial ERD in PROPOSA
 - `listings.vendor_id` links each listing to its vendor
 - crawl and AI-extraction columns on `listings`: the source's post id for de-duplication, rental type, occupancy (singles vs. married), level, utilities, and AI tracking
 
-**Commute points (11/30).** Commute points are now managed on the listings page, not inside a saved search, so `destinations` can belong to a **user** directly (migration 005). Each destination still needs an owner: a user, a search, or both.
+**Commute points (11/30).** `destinations` can belong to a **user** directly as well as to a search (migration 005). Each destination still needs an owner: a user, a search, or both. Points made in the new-search survey belong to both.
+
+**Searches drive the app (11/30).** The app now starts with a survey that saves a `searches` row, and its results page filters the listings by it. Every question can be answered "don't care", stored as NULL (or `'any'`, `false`, an empty list), which means "don't filter on this". Migration 006 made the dates optional and added stay length, max beds/baths, max commute, and `last_run_at` (shown as "last searched"). Destinations gained a `city`, used for a search's general area.
+
+**Per-listing quotes (11/30).** Many Craigslist posts name no landlord, so short-term terms can't go on a vendor. Migration 007 rebuilt the unused `short_term_quotes` table with the same fields as the vendor terms, one row per listing and user. A listing's own quote wins over its vendor's terms.
 
 ```mermaid
 erDiagram
@@ -99,18 +103,23 @@ erDiagram
         uuid id PK
         uuid user_id FK
         text name
-        date start_date
+        date start_date "null = not sure yet"
         date end_date
         int date_flex_days
         numeric min_price
         numeric max_price
+        int stay_months "for the cost math"
         numeric beds_min
+        numeric beds_max
         numeric baths_min
+        numeric baths_max
+        int max_commute_minutes "longest drive allowed"
         text furnished "any, furnished, unfurnished"
         boolean needs_pets
         text_array cities
         text_array must_haves
         text_array nice_to_haves
+        timestamptz last_run_at "last searched"
     }
     destinations {
         uuid id PK
@@ -120,21 +129,26 @@ erDiagram
         text address
         float lat "from geocoding the address"
         float lng
+        text city "from geocoding; a search's general area"
         int max_minutes
         timestamptz created_at
     }
     short_term_quotes {
         uuid id PK
-        uuid listing_id FK
         uuid user_id FK
-        text quote_type "monthly_premium, flat_fee, refused, unknown"
-        numeric amount
-        int lease_months
+        uuid listing_id FK "unique with user_id"
+        text short_term_policy "none, premium, flat_fee, both, refuses"
+        numeric short_term_monthly_premium
+        numeric short_term_flat_fee
+        int min_lease_months
+        text phone
+        text notes
+        timestamptz quoted_at
     }
     user_listings {
         uuid user_id PK, FK
         uuid listing_id PK, FK
-        text status "new, saved, contacted, rejected"
+        text status "new, saved, rejected (contacted: older rows)"
         text notes
     }
     commutes {
@@ -158,24 +172,24 @@ erDiagram
 | Table | Role | In use? |
 |---|---|---|
 | `listings` | One row per real listing; the hub of the design | Yes: filled by the crawler and the AI step |
-| `vendors` | Short-term terms per property manager | Yes: found by the AI step; terms recorded on the call sheet |
+| `vendors` | Short-term terms per property manager or private landlord | Yes: found by the AI step or Rentler's "Listed by"; terms recorded on the call sheet or a listing card |
 | `sources` | Where listings come from (Craigslist, Rentler, paste, …) | Yes: seeded; each listing card shows its source |
 | `price_snapshots` | Rent history; a row each time a price is seen or changes | Yes |
 | `users` | Owner of searches, quotes, notes | One default user (no login yet) |
-| `searches` | Saved stay criteria | Form built; saving is next |
-| `destinations` | Places to commute to | Yes: commute points added on the listings page (owned by the user) |
-| `short_term_quotes` | A quote for one listing, when it differs from its vendor's policy | Not yet; vendor terms cover most cases |
-| `user_listings` | Per-user saved / contacted / rejected status | Not yet |
+| `searches` | Saved stay criteria | Yes: made by the new-search survey; previous searches can be run again |
+| `destinations` | Places to commute to | Yes: each search's commute points |
+| `short_term_quotes` | Short-term terms for one listing, when no landlord is named | Yes: "Record short-term terms" on an anonymous post |
+| `user_listings` | Per-user saved / not interested status and notes | Yes: the shortlist |
 | `commutes` | Cached drive times, listing × destination | Yes: filled when a point is added and for newly crawled listings |
 | `ai_summaries` | Pros/cons and estimated extra costs, per listing × search | Not yet |
 
 ## Design notes
 
-- **Short-term pricing:** the vendor's terms are the default for all of their listings. A `short_term_quotes` row for a specific listing will override them; that part isn't built yet. A vendor that refuses short leases gets `not_viable = true`, a generated column, so its listings drop out of the ranking.
+- **Short-term pricing:** the vendor's terms are the default for all of their listings. A `short_term_quotes` row for a specific listing overrides them; it is used for posts that name no landlord. A vendor that refuses short leases gets `not_viable = true`, a generated column, so its listings drop out of the ranking.
 - **Rows are kept, not deleted:** deleted posts and repeat posts of the same unit get `is_active = false`. This keeps their price history and lets the crawler recognize them so it doesn't add them again.
 - **De-duplication:** `unique (source_id, source_listing_id)` catches a post that Craigslist re-lists under a new URL. Repeat posts of the same unit (same address, rent, beds, baths and square feet) are hidden by [lib/dedupe.js](lib/dedupe.js).
 - **Constraints:** check constraints limit every coded value (policy, rental type, occupancy, level, utilities type, status). A premium or fee policy requires its dollar amount. Rents and fees can't be negative.
-- **Commute cache:** a drive time is looked up once per listing and destination and stored in `commutes`. The listings page uses it for each listing's longest drive and the max-commute filter. Deleting a destination deletes its drive times (`on delete cascade`).
+- **Commute cache:** a drive time is looked up once per listing and destination and stored in `commutes`. The results page uses it for each listing's longest drive, the max-commute filter, and the commute sort. Deleting a destination deletes its drive times (`on delete cascade`).
 - **Security:** row level security is on for every table with no public policies. Only server code using the service key can read or write data.
 
-The SQL is in [supabase/migrations/](supabase/migrations/): 001 is the base schema, 002 adds vendors and crawl columns, 003 occupancy, 004 AI extraction, and 005 user-owned commute points.
+The SQL is in [supabase/migrations/](supabase/migrations/): 001 is the base schema, 002 adds vendors and crawl columns, 003 occupancy, 004 AI extraction, 005 user-owned commute points, 006 the search survey fields, and 007 per-listing quotes.

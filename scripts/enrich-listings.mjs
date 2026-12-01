@@ -9,6 +9,7 @@
 //   npm run enrich -- --model gpt-5.4-nano     # use a different model
 import OpenAI from "openai";
 import { createClient } from "@supabase/supabase-js";
+import { vendorKey, vendorMatcher, listedBy } from "../lib/vendors.js";
 
 // ---------------------------------------------------------------------------
 // Options
@@ -134,47 +135,9 @@ async function extract(l) {
 }
 
 // ---------------------------------------------------------------------------
-// Vendors: match by a normalized name, or create
+// Vendors: match by a normalized name, or create (shared rules in lib/vendors.js)
 // ---------------------------------------------------------------------------
-// "The Village at South Campus Apartments" and "Village at South Campus" → "village at south campus"
-const vendorKey = (name) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9& ]+/g, " ")
-    .replace(/^the\s+/, "")
-    .replace(
-      /(\s+(apartments?|apts|townhomes?|townhouses?|homes|community|communities|residential|properties|property management|llc|inc))+\s*$/,
-      ""
-    )
-    .replace(/\s+/g, " ")
-    .trim();
-
-const vendorIds = new Map(); // normalized name → id (or a pending promise)
-
-async function loadVendors() {
-  const { data, error } = await supabase.from("vendors").select("id, name");
-  if (error) throw new Error(`load vendors: ${error.message}`);
-  for (const v of data) vendorIds.set(vendorKey(v.name), Promise.resolve(v.id));
-}
-
-function vendorId(name) {
-  const clean = name?.replace(/\s+/g, " ").trim();
-  if (!clean || !vendorKey(clean)) return null;
-  const key = vendorKey(clean);
-  if (!vendorIds.has(key)) vendorIds.set(key, createVendor(clean));
-  return vendorIds.get(key);
-}
-
-async function createVendor(name) {
-  let { data, error } = await supabase.from("vendors").insert({ name }).select("id").single();
-  if (error?.code === "23505") {
-    // Same name already exists with different capitalization
-    const pattern = name.replace(/[\\%_]/g, (c) => `\\${c}`);
-    ({ data, error } = await supabase.from("vendors").select("id").ilike("name", pattern).single());
-  }
-  if (error) throw new Error(`vendor insert: ${error.message}`);
-  return data.id;
-}
+const vendorId = vendorMatcher(supabase);
 
 // ---------------------------------------------------------------------------
 // Main
@@ -194,7 +157,6 @@ if (dryRun) {
   const { data, error } = await q;
   if (error) throw new Error(`${error.message}${/ai_extracted_at/.test(error.message) ? " (run migration 004 first)" : ""}`);
   listings = data;
-  await loadVendors();
 }
 
 console.log(`${dryRun ? "Dry run: " : ""}${listings.length} listings, model ${model}\n`);
@@ -221,7 +183,8 @@ async function processListing(l, i) {
       utilities_monthly: f.utilities_monthly,
       utilities_included: f.utilities_included,
       property_name: f.property_name,
-      vendor_id: await vendorId(f.vendor_name),
+      // No company named? Fall back to who posted it on Rentler ("Listed by"), usually a private landlord
+      vendor_id: await vendorId(f.vendor_name ?? listedBy(l.raw_text).name),
       lease_terms: {
         ...l.lease_terms,
         min_months: f.min_lease_months,
