@@ -7,6 +7,7 @@ import { db } from "@/lib/supabase";
 import { stayCost } from "@/lib/cost";
 import { fillMissingCommutes } from "@/lib/commute";
 import { DEFAULT_USER_ID } from "@/lib/constants";
+import { amenityLabel } from "@/lib/search";
 import ListingActions from "./listing-actions";
 
 export const PAGE_SIZE = 50;
@@ -118,7 +119,8 @@ export function buildFeed({ data, points, commutes, criteria: c, view = "results
     // Pets: hide places that say no pets (most listings don't say either way)
     .filter((l) => !results || !c.needsPets || l.pets_allowed !== false)
     .filter((l) => !results || c.furnished === "any" || (c.furnished === "furnished" ? l.furnished === true : l.furnished !== true))
-    .filter((l) => !results || c.mustHaves.every((a) => (l.amenities ?? []).includes(a)))
+    // Nice-to-haves (stored as must_haves) don't hide anything: many posts never mention their
+    // dishwasher or AC. They rank listings instead (sort "match") and show on the card.
     .filter((l) => !results || !moveInBy || !l.available_date || l.available_date <= moveInBy)
     .map((l) => {
       const vendor = vendorById.get(l.vendor_id);
@@ -143,19 +145,24 @@ export function buildFeed({ data, points, commutes, criteria: c, view = "results
         commuteMissing: points.length > 0 && !longest,
         status: statusOf(l),
         notes: mine.get(l.id)?.notes ?? null,
+        wanted: c.mustHaves,
+        matched: c.mustHaves.filter((a) => (l.amenities ?? []).includes(a)),
       };
     })
     .filter((l) => !results || c.maxCommute == null || !points.length || (l.longest && l.longest.minutes <= c.maxCommute));
 
   // Cost: known totals first (cheapest first), then unknown (by base total), then "12-month only".
   // Commute: shortest longest-drive first; ties broken by cost.
+  // Match: most nice-to-haves first; ties broken by cost.
   const rank = { known: 0, unknown: 1, refuses: 2, no_price: 3 };
   const byCost = (a, b) =>
     rank[a.cost.status] - rank[b.cost.status] || (a.cost.total ?? Number(a.base_rent)) - (b.cost.total ?? Number(b.base_rent));
   feed.sort(
     sort === "commute"
       ? (a, b) => (a.longest?.minutes ?? Infinity) - (b.longest?.minutes ?? Infinity) || byCost(a, b)
-      : byCost
+      : sort === "match"
+        ? (a, b) => b.matched.length - a.matched.length || byCost(a, b)
+        : byCost
   );
   return feed;
 }
@@ -175,6 +182,28 @@ function TermsBadge({ cost, terms }) {
   return (
     <span className={`${base} bg-green-50 text-green-800 ring-1 ring-green-200`}>
       ✓ {parts.length ? parts.join(" + ") : "No short-term charge"}
+    </span>
+  );
+}
+
+// "✓ 4 of 5 nice-to-haves"; hover lists what the post mentions and what it doesn't
+function MatchBadge({ wanted, matched }) {
+  const missing = wanted.filter((a) => !matched.includes(a));
+  const all = missing.length === 0;
+  const tip = [
+    matched.length && `Mentions: ${matched.map((a) => amenityLabel[a]).join(", ")}`,
+    missing.length && `Not mentioned: ${missing.map((a) => amenityLabel[a]).join(", ")}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return (
+    <span
+      title={tip}
+      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+        all ? "bg-green-50 text-green-800 ring-1 ring-green-200" : matched.length ? "bg-brand-50 text-brand-800" : "bg-neutral-100 text-neutral-600"
+      }`}
+    >
+      {all ? "✓ All" : `✓ ${matched.length} of`} {wanted.length} nice-to-have{wanted.length === 1 ? "" : "s"}
     </span>
   );
 }
@@ -211,6 +240,7 @@ function ListingCard({ l, months, rank }) {
               </span>
             )}
             <TermsBadge cost={cost} terms={terms} />
+            {l.wanted?.length > 0 && <MatchBadge wanted={l.wanted} matched={l.matched} />}
             {l.lease_terms?.short_term_notes && (
               <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-700">
                 “{l.lease_terms.short_term_notes}”

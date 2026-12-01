@@ -18,7 +18,10 @@ async function Results({ params, searchParams }) {
   if (!found) notFound();
   const { search, points } = found;
   const criteria = criteriaFrom(search);
-  const sort = sp.sort === "commute" ? "commute" : "cost";
+  // Best match is the default once nice-to-haves are picked; otherwise cheapest total
+  const hasWishes = criteria.mustHaves.length > 0;
+  const defaultSort = hasWishes ? "match" : "cost";
+  const sort = ["cost", "commute", ...(hasWishes ? ["match"] : [])].includes(sp.sort) ? sp.sort : defaultSort;
 
   const data = await loadFeedData();
   const { byListing, note } = await loadCommutes(data.listings, points);
@@ -32,7 +35,7 @@ async function Results({ params, searchParams }) {
 
   const sortLink = (value, text) => (
     <Link
-      href={value === "cost" ? `/searches/${id}/results` : `/searches/${id}/results?sort=${value}`}
+      href={value === defaultSort ? `/searches/${id}/results` : `/searches/${id}/results?sort=${value}`}
       className={`rounded-full px-3 py-1 text-sm font-medium transition ${
         sort === value ? "bg-brand-600 text-white shadow-sm" : "text-foreground/65 hover:bg-brand-50 hover:text-brand-700"
       }`}
@@ -61,16 +64,17 @@ async function Results({ params, searchParams }) {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[18rem_1fr]">
         {/* Adjust */}
-        <aside className="space-y-4 self-start lg:sticky lg:top-20">
-          <div className="rounded-2xl border border-brand-100 bg-white p-4 shadow-sm">
-            <h2 className="font-display text-xl text-brand-800">Adjust search</h2>
-            <p className="mb-3 text-xs text-foreground/50">Blank means don&apos;t care.</p>
-            <CriteriaForm search={search} />
-          </div>
+        {/* Sticky, with its own scroll so the whole panel is reachable without scrolling the feed to the end */}
+        <aside className="space-y-4 self-start lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1">
           <div className="rounded-2xl border border-brand-100 bg-white p-4 shadow-sm">
             <h2 className="font-display text-xl text-brand-800">Commute points</h2>
             <p className="mb-3 text-xs text-foreground/50">Drive times assume no traffic.</p>
             <CommutePoints points={points} searchId={search.id} />
+          </div>
+          <div className="rounded-2xl border border-brand-100 bg-white p-4 shadow-sm">
+            <h2 className="font-display text-xl text-brand-800">Adjust search</h2>
+            <p className="mb-3 text-xs text-foreground/50">Blank means don&apos;t care.</p>
+            <CriteriaForm search={search} />
           </div>
         </aside>
 
@@ -82,6 +86,7 @@ async function Results({ params, searchParams }) {
             </p>
             <div className="flex items-center gap-1 rounded-full border border-brand-100 bg-white p-1">
               <span className="px-2 text-xs text-foreground/50">Sort</span>
+              {hasWishes && sortLink("match", "Best match")}
               {sortLink("cost", "Cheapest total")}
               {sortLink("commute", "Shortest commute")}
             </div>

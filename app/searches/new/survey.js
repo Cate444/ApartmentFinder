@@ -253,8 +253,8 @@ export default function Survey({ suggestions }) {
     },
     {
       key: "mustHaves",
-      title: "Any must-haves?",
-      hint: "Only places whose listing mentions every one you pick will show up.",
+      title: "What would you love to have?",
+      hint: "Places that mention more of these rank higher. Nothing gets hidden: lots of posts never mention their dishwasher or AC.",
       body: (
         <div className="flex flex-wrap gap-2">
           {AMENITY_OPTIONS.map(([k, label]) => (
@@ -299,7 +299,7 @@ export default function Survey({ suggestions }) {
               ["Bathrooms", range(a.baths_min, a.baths_max), 4],
               ["Pets", a.needs_pets ? "Must allow pets" : null, 5],
               ["Furnished", a.furnished === "any" ? null : a.furnished, 5],
-              ["Must-haves", a.must_haves.map((k) => amenityLabel[k]).join(", ") || null, 6],
+              ["Nice-to-haves", a.must_haves.map((k) => amenityLabel[k]).join(", ") || null, 6],
               ["Cities", a.cities.join(", ") || "Anywhere in Utah County", 7],
             ].map(([label, value, goTo]) => (
               <div key={label} className="flex items-center gap-4 px-4 py-2.5 text-sm">

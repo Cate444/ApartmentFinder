@@ -97,7 +97,7 @@ export default function CriteriaForm({ search }) {
         </label>
       </div>
       <CheckList title="Cities" name="cities" options={CITY_OPTIONS.map((c) => [c, c])} selected={search.cities ?? []} emptyText="anywhere" />
-      <CheckList title="Must-haves" name="must_haves" options={AMENITY_OPTIONS} selected={search.must_haves ?? []} emptyText="none" />
+      <CheckList title="Nice-to-haves (rank higher)" name="must_haves" options={AMENITY_OPTIONS} selected={search.must_haves ?? []} emptyText="none" />
 
       <button
         disabled={pending}
