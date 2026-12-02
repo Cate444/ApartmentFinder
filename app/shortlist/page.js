@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { db } from "@/lib/supabase";
 import { DEFAULT_USER_ID } from "@/lib/constants";
 import { criteriaFrom } from "@/lib/search";
-import { loadFeedData, loadCommutes, buildFeed, FeedList } from "@/app/_components/feed";
+import { loadFeedData, loadCommutes, loadOverviews, buildFeed, FeedList } from "@/app/_components/feed";
 import LoadingScreen from "@/app/_components/loading-screen";
 
 export const metadata = { title: "Shortlist · ApartmentFinder" };
@@ -25,19 +25,9 @@ async function Shortlist({ searchParams }) {
   const criteria = criteriaFrom(latest ?? {});
   const points = latest?.destinations ?? [];
 
-  const data = await loadFeedData();
+  const [data, overviews] = await Promise.all([loadFeedData(), loadOverviews(latest?.id)]);
   const { byListing } = await loadCommutes(data.listings, points);
-  const feed = buildFeed({ data, points, commutes: byListing, criteria, view });
-  // AI overviews made for this search (shortlist tab only)
-  let overview = null;
-  if (latest && view === "shortlist") {
-    const { data: rows } = await db()
-      .from("ai_summaries")
-      .select("*")
-      .eq("search_id", latest.id)
-      .in("listing_id", feed.map((l) => l.id));
-    overview = { searchId: latest.id, summaries: new Map((rows ?? []).map((r) => [r.listing_id, r])) };
-  }
+  const feed = buildFeed({ data, points, commutes: byListing, criteria, view, overviews });
   const count = (status) => [...data.mine.values()].filter((u) => status.includes(u.status)).length;
 
   const tab = (v, text) => (
@@ -76,7 +66,7 @@ async function Shortlist({ searchParams }) {
       <FeedList
         feed={feed}
         months={criteria.months}
-        overview={overview}
+        overviewSearchId={view === "shortlist" ? latest?.id : null}
         empty={view === "shortlist" ? "Nothing saved yet. Tap ⭐ Save on a listing in your search results." : "Nothing marked not interested."}
       />
     </div>

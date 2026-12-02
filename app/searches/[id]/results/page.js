@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { criteriaFrom, searchArea } from "@/lib/search";
-import { loadFeedData, loadCommutes, buildFeed, FeedList } from "@/app/_components/feed";
+import { loadFeedData, loadCommutes, loadOverviews, buildFeed, FeedList } from "@/app/_components/feed";
 import LoadingScreen from "@/app/_components/loading-screen";
 import CommutePoints from "@/app/_components/commute-points";
 import { loadSearch } from "../load-search";
@@ -23,9 +23,9 @@ async function Results({ params, searchParams }) {
   const defaultSort = hasWishes ? "match" : "cost";
   const sort = ["cost", "commute", ...(hasWishes ? ["match"] : [])].includes(sp.sort) ? sp.sort : defaultSort;
 
-  const data = await loadFeedData();
+  const [data, overviews] = await Promise.all([loadFeedData(), loadOverviews(search.id)]);
   const { byListing, note } = await loadCommutes(data.listings, points);
-  const feed = buildFeed({ data, points, commutes: byListing, criteria, sort });
+  const feed = buildFeed({ data, points, commutes: byListing, criteria, sort, overviews });
 
   const counts = { known: 0, unknown: 0, refuses: 0 };
   for (const l of feed) if (l.cost.status in counts) counts[l.cost.status]++;

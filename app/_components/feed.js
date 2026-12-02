@@ -26,7 +26,7 @@ const inRange = (value, min, max) =>
   (value != null && (min == null || Number(value) >= min) && (max == null || Number(value) <= max));
 
 const LISTING_COLUMNS =
-  "id, url, title, city, lat, lng, base_rent, beds, baths, level, furnished, pets_allowed, amenities, available_date, rental_type, occupancy, is_housing, utilities_type, utilities_monthly, lease_terms, vendor_id, source:sources(name)";
+  "id, url, title, city, lat, lng, base_rent, beds, baths, level, furnished, pets_allowed, amenities, available_date, rental_type, occupancy, is_housing, utilities_type, utilities_monthly, lease_terms, fees, vendor_id, source:sources(name)";
 
 // ---------------------------------------------------------------------------
 // Data
@@ -48,6 +48,15 @@ export async function loadFeedData() {
     mine: new Map(mineRes.data.map((u) => [u.listing_id, u])),
     quotes: new Map(quotesRes.data.map((q) => [q.listing_id, q])),
   };
+}
+
+// AI overviews made for a search: Map(listing id → ai_summaries row). Their move-in fee estimates
+// go into the totals, and the shortlist shows them on the cards.
+export async function loadOverviews(searchId) {
+  if (!searchId) return new Map();
+  const { data, error } = await db().from("ai_summaries").select("*").eq("search_id", searchId);
+  if (error) throw new Error(error.message);
+  return new Map(data.map((r) => [r.listing_id, r]));
 }
 
 // Drive times: Map(listing id → Map(point id → minutes)). Listings without a saved time for a point
@@ -92,8 +101,9 @@ const addDays = (iso, days) => new Date(new Date(`${iso}T12:00:00`).getTime() + 
  * @param criteria  from criteriaFrom(search); null fields mean "don't care"
  * @param view      "results" (filters on, hides not-interested) | "shortlist" | "rejected"
  * @param sort      "cost" | "commute"
+ * @param overviews from loadOverviews(); optional
  */
-export function buildFeed({ data, points, commutes, criteria: c, view = "results", sort = "cost" }) {
+export function buildFeed({ data, points, commutes, criteria: c, view = "results", sort = "cost", overviews = new Map() }) {
   const { listings, vendors, mine, quotes } = data;
   const vendorById = new Map(vendors.map((v) => [v.id, v]));
   const vendorListingCount = new Map();
@@ -140,7 +150,8 @@ export function buildFeed({ data, points, commutes, criteria: c, view = "results
         quote,
         vendorListingCount: vendorListingCount.get(l.vendor_id) ?? 0,
         terms,
-        cost: stayCost(l, terms, c.months),
+        cost: stayCost(l, terms, c.months, { overview: overviews.get(l.id), needsPets: c.needsPets }),
+        overview: overviews.get(l.id) ?? null,
         longest,
         allCommutes: drives.map((d) => `${d.label}: ${d.minutes} min`).join("\n"),
         commuteMissing: points.length > 0 && !longest,
@@ -209,7 +220,7 @@ function MatchBadge({ wanted, matched }) {
   );
 }
 
-function ListingCard({ l, months, rank, overview }) {
+function ListingCard({ l, months, rank, overviewSearchId }) {
   const { cost, terms } = l;
   const facts = [
     `${l.beds ?? "?"} bd · ${l.baths ?? "?"} ba`,
@@ -264,8 +275,9 @@ function ListingCard({ l, months, rank, overview }) {
                 ≈ <span className="font-semibold text-foreground/80">{money(cost.total / months)}/mo</span> all-in
               </div>
               <div className="text-[11px] text-foreground/45">
-                {money(l.base_rent)}/mo rent + utilities{cost.lines.length > 2 ? " + short-term fees" : ""}
-                {cost.hasEstimate ? " (est.)" : ""}
+                {money(l.base_rent)}/mo rent + utilities
+                {cost.lines.some((x) => x.label.startsWith("Short-term")) ? " + short-term fees" : ""} + move-in fees
+                {cost.hasEstimate ? " (some est.)" : ""}
                 {cost.status === "unknown" ? " · short-term fee not known yet" : ""}
               </div>
             </>
@@ -301,6 +313,16 @@ function ListingCard({ l, months, rank, overview }) {
                   <td className="text-right">?</td>
                 </tr>
               )}
+              <tr className="border-t border-brand-100 font-semibold">
+                <td className="py-0.5 pr-4">Total</td>
+                <td className="text-right tabular-nums">{money(cost.total)}</td>
+              </tr>
+              {cost.refundableDeposit && (
+                <tr className="text-foreground/55">
+                  <td className="pt-1.5 pr-4">Refundable deposit (due at move-in, not in total)</td>
+                  <td className="pt-1.5 text-right tabular-nums">{money(cost.refundableDeposit)}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </details>
@@ -316,13 +338,13 @@ function ListingCard({ l, months, rank, overview }) {
         vendorListingCount={l.vendorListingCount}
       />
 
-      {overview && shortlisted && <AiOverview listingId={l.id} searchId={overview.searchId} summary={overview.summaries.get(l.id)} />}
+      {overviewSearchId && shortlisted && <AiOverview listingId={l.id} searchId={overviewSearchId} summary={l.overview} />}
     </li>
   );
 }
 
-// overview (shortlist only): { searchId, summaries: Map(listing id → ai_summaries row) }
-export function FeedList({ feed, months, empty, overview = null }) {
+// overviewSearchId (shortlist only): show the AI overview panel, made for this search
+export function FeedList({ feed, months, empty, overviewSearchId = null }) {
   if (!feed.length) {
     return (
       <div className="mt-6 rounded-2xl border-2 border-dashed border-brand-200 bg-white/70 p-10 text-center">
@@ -336,7 +358,7 @@ export function FeedList({ feed, months, empty, overview = null }) {
       {feed.length > PAGE_SIZE && <p className="mt-4 text-xs text-foreground/50">Showing the top {PAGE_SIZE} of {feed.length}.</p>}
       <ul className="mt-3 space-y-3">
         {feed.slice(0, PAGE_SIZE).map((l, i) => (
-          <ListingCard key={l.id} l={l} months={months} rank={i} overview={overview} />
+          <ListingCard key={l.id} l={l} months={months} rank={i} overviewSearchId={overviewSearchId} />
         ))}
       </ul>
     </>
