@@ -9,6 +9,7 @@ import { fillMissingCommutes } from "@/lib/commute";
 import { DEFAULT_USER_ID } from "@/lib/constants";
 import { amenityLabel } from "@/lib/search";
 import ListingActions from "./listing-actions";
+import AiOverview from "@/app/shortlist/ai-overview";
 
 export const PAGE_SIZE = 50;
 export const money = (n) => (n == null ? "?" : `$${Math.round(Number(n)).toLocaleString()}`);
@@ -208,7 +209,7 @@ function MatchBadge({ wanted, matched }) {
   );
 }
 
-function ListingCard({ l, months, rank }) {
+function ListingCard({ l, months, rank, overview }) {
   const { cost, terms } = l;
   const facts = [
     `${l.beds ?? "?"} bd · ${l.baths ?? "?"} ba`,
@@ -314,11 +315,14 @@ function ListingCard({ l, months, rank }) {
         quote={l.quote}
         vendorListingCount={l.vendorListingCount}
       />
+
+      {overview && shortlisted && <AiOverview listingId={l.id} searchId={overview.searchId} summary={overview.summaries.get(l.id)} />}
     </li>
   );
 }
 
-export function FeedList({ feed, months, empty }) {
+// overview (shortlist only): { searchId, summaries: Map(listing id → ai_summaries row) }
+export function FeedList({ feed, months, empty, overview = null }) {
   if (!feed.length) {
     return (
       <div className="mt-6 rounded-2xl border-2 border-dashed border-brand-200 bg-white/70 p-10 text-center">
@@ -332,7 +336,7 @@ export function FeedList({ feed, months, empty }) {
       {feed.length > PAGE_SIZE && <p className="mt-4 text-xs text-foreground/50">Showing the top {PAGE_SIZE} of {feed.length}.</p>}
       <ul className="mt-3 space-y-3">
         {feed.slice(0, PAGE_SIZE).map((l, i) => (
-          <ListingCard key={l.id} l={l} months={months} rank={i} />
+          <ListingCard key={l.id} l={l} months={months} rank={i} overview={overview} />
         ))}
       </ul>
     </>

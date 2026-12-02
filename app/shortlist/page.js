@@ -28,6 +28,16 @@ async function Shortlist({ searchParams }) {
   const data = await loadFeedData();
   const { byListing } = await loadCommutes(data.listings, points);
   const feed = buildFeed({ data, points, commutes: byListing, criteria, view });
+  // AI overviews made for this search (shortlist tab only)
+  let overview = null;
+  if (latest && view === "shortlist") {
+    const { data: rows } = await db()
+      .from("ai_summaries")
+      .select("*")
+      .eq("search_id", latest.id)
+      .in("listing_id", feed.map((l) => l.id));
+    overview = { searchId: latest.id, summaries: new Map((rows ?? []).map((r) => [r.listing_id, r])) };
+  }
   const count = (status) => [...data.mine.values()].filter((u) => status.includes(u.status)).length;
 
   const tab = (v, text) => (
@@ -66,6 +76,7 @@ async function Shortlist({ searchParams }) {
       <FeedList
         feed={feed}
         months={criteria.months}
+        overview={overview}
         empty={view === "shortlist" ? "Nothing saved yet. Tap ⭐ Save on a listing in your search results." : "Nothing marked not interested."}
       />
     </div>
