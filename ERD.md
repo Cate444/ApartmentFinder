@@ -1,6 +1,6 @@
 # ERD — ApartmentFinder (current)
 
-This is the database as built through migration 007. The [initial ERD in PROPOSAL.md](PROPOSAL.md#initial-erd) is the original 11/16 design. It is kept as submitted.
+This is the database as built through migration 008. The [initial ERD in PROPOSAL.md](PROPOSAL.md#initial-erd) is the original 11/16 design. It is kept as submitted.
 
 **What changed since the proposal.** A user interview on 11/18 showed that short-term pricing is set by the **vendor** (the property manager), not by each listing. One answer from a vendor ("+$150/mo for leases under 12 months") applies to every unit they manage. So the design gained:
 
@@ -13,6 +13,8 @@ This is the database as built through migration 007. The [initial ERD in PROPOSA
 **Searches drive the app (11/30).** The app now starts with a survey that saves a `searches` row, and its results page filters the listings by it. Every question can be answered "don't care", stored as NULL (or `'any'`, `false`, an empty list), which means "don't filter on this". Migration 006 made the dates optional and added stay length, max beds/baths, max commute, and `last_run_at` (shown as "last searched"). Destinations gained a `city`, used for a search's general area.
 
 **Per-listing quotes (11/30).** Many Craigslist posts name no landlord, so short-term terms can't go on a vendor. Migration 007 rebuilt the unused `short_term_quotes` table with the same fields as the vendor terms, one row per listing and user. A listing's own quote wins over its vendor's terms.
+
+**AI overviews and your own numbers (12/02).** `ai_summaries` is now in use: on a listing's page you can ask for an AI overview, which is saved per listing and search (pros and cons depend on the search's criteria). Its `estimated_costs` holds dollar ranges for utilities, parking, move-in fees, and the refundable deposit; the move-in estimate feeds the stay total. Migration 008 added four `*_override` columns to `user_listings`: your own rent, utilities, move-in fees, and deposit for a listing (for example after a phone call). They are per user, so they sit next to your status and notes; null means "use the listing's number or our estimate".
 
 ```mermaid
 erDiagram
@@ -150,6 +152,11 @@ erDiagram
         uuid listing_id PK, FK
         text status "new, saved, rejected (contacted: older rows)"
         text notes
+        numeric rent_override "your number; null = the listing's"
+        numeric utilities_monthly_override
+        numeric move_in_fees_override "one-time total"
+        numeric deposit_override "refundable; not in the total"
+        timestamptz updated_at
     }
     commutes {
         uuid listing_id PK, FK
@@ -163,7 +170,9 @@ erDiagram
         uuid search_id FK
         text_array pros
         text_array cons
-        jsonb estimated_costs
+        jsonb estimated_costs "low/high/stated/reason per cost"
+        text model
+        timestamptz created_at
     }
 ```
 
@@ -179,9 +188,9 @@ erDiagram
 | `searches` | Saved stay criteria | Yes: made by the new-search survey; previous searches can be run again |
 | `destinations` | Places to commute to | Yes: each search's commute points |
 | `short_term_quotes` | Short-term terms for one listing, when no landlord is named | Yes: "Record short-term terms" on an anonymous post |
-| `user_listings` | Per-user saved / not interested status and notes | Yes: the shortlist |
+| `user_listings` | Per-user saved / not interested status, notes, and your own cost numbers | Yes: the shortlist and each listing's page |
 | `commutes` | Cached drive times, listing × destination | Yes: filled when a point is added and for newly crawled listings |
-| `ai_summaries` | Pros/cons and estimated extra costs, per listing × search | Not yet |
+| `ai_summaries` | Pros/cons and estimated extra costs, per listing × search | Yes: made on request from a listing's page, then cached |
 
 ## Design notes
 
@@ -189,7 +198,8 @@ erDiagram
 - **Rows are kept, not deleted:** deleted posts and repeat posts of the same unit get `is_active = false`. This keeps their price history and lets the crawler recognize them so it doesn't add them again.
 - **De-duplication:** `unique (source_id, source_listing_id)` catches a post that Craigslist re-lists under a new URL. Repeat posts of the same unit (same address, rent, beds, baths and square feet) are hidden by [lib/dedupe.js](lib/dedupe.js).
 - **Constraints:** check constraints limit every coded value (policy, rental type, occupancy, level, utilities type, status). A premium or fee policy requires its dollar amount. Rents and fees can't be negative.
+- **Stay total:** rent × months + short-term premium/fee + utilities + one-time move-in fees (application, non-refundable deposit, pet fees if needed). Each amount comes from, best first: your override, the AI overview, the posted fees, then a labeled estimate. See [lib/cost.js](lib/cost.js).
 - **Commute cache:** a drive time is looked up once per listing and destination and stored in `commutes`. The results page uses it for each listing's longest drive, the max-commute filter, and the commute sort. Deleting a destination deletes its drive times (`on delete cascade`).
 - **Security:** row level security is on for every table with no public policies. Only server code using the service key can read or write data.
 
-The SQL is in [supabase/migrations/](supabase/migrations/): 001 is the base schema, 002 adds vendors and crawl columns, 003 occupancy, 004 AI extraction, 005 user-owned commute points, 006 the search survey fields, and 007 per-listing quotes.
+The SQL is in [supabase/migrations/](supabase/migrations/): 001 is the base schema, 002 adds vendors and crawl columns, 003 occupancy, 004 AI extraction, 005 user-owned commute points, 006 the search survey fields, 007 per-listing quotes, and 008 your own cost numbers.
