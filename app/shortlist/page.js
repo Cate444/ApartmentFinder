@@ -66,7 +66,8 @@ async function Shortlist({ searchParams }) {
       <FeedList
         feed={feed}
         months={criteria.months}
-        overviewSearchId={view === "shortlist" ? latest?.id : null}
+        searchId={latest?.id}
+        from="shortlist"
         empty={view === "shortlist" ? "Nothing saved yet. Tap ⭐ Save on a listing in your search results." : "Nothing marked not interested."}
       />
     </div>

@@ -4,12 +4,12 @@
 //   buildFeed()      filter + cost + sort, following a search's criteria
 //   <FeedList>       the ranked cards
 import { db } from "@/lib/supabase";
-import { stayCost } from "@/lib/cost";
+import { stayCost, overridesFrom } from "@/lib/cost";
 import { fillMissingCommutes } from "@/lib/commute";
 import { DEFAULT_USER_ID } from "@/lib/constants";
 import { amenityLabel } from "@/lib/search";
-import ListingActions from "./listing-actions";
-import AiOverview from "@/app/shortlist/ai-overview";
+import Link from "next/link";
+import { StatusButtons } from "./listing-actions";
 
 export const PAGE_SIZE = 50;
 export const money = (n) => (n == null ? "?" : `$${Math.round(Number(n)).toLocaleString()}`);
@@ -31,13 +31,18 @@ const LISTING_COLUMNS =
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
-export async function loadFeedData() {
+// listingId: just that one listing (for its page), even if its post has since been taken down
+export async function loadFeedData({ listingId = null } = {}) {
+  const listingsQuery = listingId
+    ? db().from("listings").select(`${LISTING_COLUMNS}, address, is_active, first_seen_at`).eq("id", listingId)
+    : db().from("listings").select(LISTING_COLUMNS).eq("is_active", true).range(0, 9999);
   const [listingsRes, vendorsRes, mineRes, quotesRes] = await Promise.all([
-    db().from("listings").select(LISTING_COLUMNS).eq("is_active", true).range(0, 9999),
+    listingsQuery,
     db()
       .from("vendors")
       .select("id, name, phone, notes, short_term_policy, short_term_monthly_premium, short_term_flat_fee, min_lease_months"),
-    db().from("user_listings").select("listing_id, status, notes").eq("user_id", DEFAULT_USER_ID),
+    // * so this works before and after migration 008 (the *_override columns)
+    db().from("user_listings").select("*").eq("user_id", DEFAULT_USER_ID),
     db().from("short_term_quotes").select("*").eq("user_id", DEFAULT_USER_ID),
   ]);
   const error = listingsRes.error ?? vendorsRes.error ?? mineRes.error ?? quotesRes.error;
@@ -99,7 +104,7 @@ const addDays = (iso, days) => new Date(new Date(`${iso}T12:00:00`).getTime() + 
 /**
  * @param data      from loadFeedData()
  * @param criteria  from criteriaFrom(search); null fields mean "don't care"
- * @param view      "results" (filters on, hides not-interested) | "shortlist" | "rejected"
+ * @param view      "results" (filters on, hides not-interested) | "shortlist" | "rejected" | "detail" (no filters)
  * @param sort      "cost" | "commute"
  * @param overviews from loadOverviews(); optional
  */
@@ -114,11 +119,13 @@ export function buildFeed({ data, points, commutes, criteria: c, view = "results
 
   const feed = listings
     .filter((l) =>
-      view === "shortlist"
-        ? statusOf(l) === "saved"
-        : view === "rejected"
-          ? statusOf(l) === "rejected"
-          : statusOf(l) !== "rejected"
+      view === "detail" // one listing's page: always shown
+        ? true
+        : view === "shortlist"
+          ? statusOf(l) === "saved"
+          : view === "rejected"
+            ? statusOf(l) === "rejected"
+            : statusOf(l) !== "rejected"
     )
     // Search criteria apply to results only; the shortlist shows everything you saved
     .filter((l) => !results || isCoupleFriendly(l))
@@ -150,8 +157,14 @@ export function buildFeed({ data, points, commutes, criteria: c, view = "results
         quote,
         vendorListingCount: vendorListingCount.get(l.vendor_id) ?? 0,
         terms,
-        cost: stayCost(l, terms, c.months, { overview: overviews.get(l.id), needsPets: c.needsPets }),
+        cost: stayCost(l, terms, c.months, {
+          overview: overviews.get(l.id),
+          needsPets: c.needsPets,
+          overrides: overridesFrom(mine.get(l.id)),
+        }),
+        overrides: overridesFrom(mine.get(l.id)),
         overview: overviews.get(l.id) ?? null,
+        drives,
         longest,
         allCommutes: drives.map((d) => `${d.label}: ${d.minutes} min`).join("\n"),
         commuteMissing: points.length > 0 && !longest,
@@ -182,7 +195,7 @@ export function buildFeed({ data, points, commutes, criteria: c, view = "results
 // ---------------------------------------------------------------------------
 // Cards
 // ---------------------------------------------------------------------------
-function TermsBadge({ cost, terms }) {
+export function TermsBadge({ cost, terms }) {
   const base = "rounded-full px-2.5 py-0.5 text-xs font-medium";
   if (cost.status === "refuses") return <span className={`${base} bg-neutral-100 text-neutral-700`}>✕ 12-month only</span>;
   if (cost.status === "unknown") return <span className={`${base} bg-amber-50 text-amber-800 ring-1 ring-amber-200`}>? Short-term price unknown — ask</span>;
@@ -199,7 +212,7 @@ function TermsBadge({ cost, terms }) {
 }
 
 // "✓ 4 of 5 nice-to-haves"; hover lists what the post mentions and what it doesn't
-function MatchBadge({ wanted, matched }) {
+export function MatchBadge({ wanted, matched }) {
   const missing = wanted.filter((a) => !matched.includes(a));
   const all = missing.length === 0;
   const tip = [
@@ -220,131 +233,76 @@ function MatchBadge({ wanted, matched }) {
   );
 }
 
-function ListingCard({ l, months, rank, overviewSearchId }) {
+// Where a card goes: the listing's own page, seen through a search (for months, commutes, criteria)
+export const listingHref = (searchId, listingId, from) =>
+  `/searches/${searchId}/listing/${listingId}${from === "shortlist" ? "?from=shortlist" : ""}`;
+
+// The compact card: name, size, city, nice-to-haves, short-term status, total, longest drive, and
+// the Save / Not interested buttons. Everything else lives on the listing's page (click the card).
+function ListingCard({ l, months, rank, searchId, from }) {
   const { cost, terms } = l;
-  const facts = [
-    `${l.beds ?? "?"} bd · ${l.baths ?? "?"} ba`,
-    l.city,
-    l.level && `${l.level} level`,
-    l.furnished && "furnished",
-    l.pets_allowed && "pets OK",
-    l.vendor_name,
-  ].filter(Boolean);
   const shortlisted = l.status === "saved";
 
   return (
     <li
-      className={`af-fade-up rounded-2xl border bg-white p-5 shadow-sm transition-shadow hover:shadow-md ${
-        shortlisted ? "border-yellow-300 ring-2 ring-yellow-100" : "border-brand-100"
+      className={`af-fade-up relative rounded-2xl border bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+        shortlisted ? "border-yellow-300 ring-2 ring-yellow-100" : "border-brand-100 hover:border-brand-300"
       }`}
       style={{ animationDelay: `${Math.min(rank, 10) * 30}ms` }}
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <a href={l.url} target="_blank" rel="noreferrer" className="font-semibold text-foreground hover:text-brand-700 hover:underline">
-            {l.title}
-          </a>
-          <p className="mt-1 text-sm text-foreground/60">{facts.join(" · ")}</p>
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {l.source?.name && (
-              <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
-                Found on {l.source.name}
-              </span>
-            )}
-            <TermsBadge cost={cost} terms={terms} />
+          {searchId ? (
+            // The link's ::after covers the whole card, so a click anywhere opens the listing
+            <Link
+              href={listingHref(searchId, l.id, from)}
+              className="font-semibold text-foreground after:absolute after:inset-0 after:rounded-2xl after:content-[''] hover:text-brand-700"
+            >
+              {l.title}
+            </Link>
+          ) : (
+            <span className="font-semibold text-foreground">{l.title}</span>
+          )}
+          <p className="mt-1 text-sm text-foreground/60">
+            {l.beds ?? "?"} bd · {l.baths ?? "?"} ba{l.city ? ` · ${l.city}` : ""}
+          </p>
+          <div className="relative z-10 mt-2.5 flex flex-wrap gap-1.5">
             {l.wanted?.length > 0 && <MatchBadge wanted={l.wanted} matched={l.matched} />}
-            {l.lease_terms?.short_term_notes && (
-              <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-700">
-                “{l.lease_terms.short_term_notes}”
-              </span>
-            )}
+            <TermsBadge cost={cost} terms={terms} />
           </div>
         </div>
 
         <div className="text-right">
           {cost.total != null ? (
             <>
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-foreground/50">
-                Grand total · {months}-month stay
-              </div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-foreground/50">{months}-month total</div>
               <div className="mt-0.5 font-display text-3xl leading-none text-brand-700 tabular-nums">
                 {cost.hasEstimate && <span className="text-base text-foreground/40">~</span>}
                 {money(cost.total)}
               </div>
-              <div className="mt-1 text-xs text-foreground/60">
-                ≈ <span className="font-semibold text-foreground/80">{money(cost.total / months)}/mo</span> all-in
-              </div>
-              <div className="text-[11px] text-foreground/45">
-                {money(l.base_rent)}/mo rent + utilities
-                {cost.lines.some((x) => x.label.startsWith("Short-term")) ? " + short-term fees" : ""} + move-in fees
-                {cost.hasEstimate ? " (some est.)" : ""}
-                {cost.status === "unknown" ? " · short-term fee not known yet" : ""}
-              </div>
+              <div className="mt-1 text-xs text-foreground/60">≈ {money(cost.total / months)}/mo all-in</div>
             </>
           ) : (
             <div className="text-sm text-foreground/60">{money(l.base_rent)}/mo · no short lease</div>
           )}
           {l.longest && (
-            <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs" title={l.allCommutes}>
-              🚗 Longest: <span className="font-semibold tabular-nums">{l.longest.minutes} min</span> to {l.longest.label}
+            <div className="relative z-10 mt-2 inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs" title={l.allCommutes}>
+              🚗 <span className="font-semibold tabular-nums">{l.longest.minutes} min</span> to {l.longest.label}
             </div>
           )}
           {l.commuteMissing && <div className="mt-2 text-xs text-foreground/50">🚗 Commute unknown</div>}
         </div>
       </div>
 
-      {cost.lines.length > 0 && (
-        <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-xs text-foreground/55 hover:text-brand-700">Cost breakdown</summary>
-          <table className="mt-1 w-full max-w-md text-xs">
-            <tbody>
-              {cost.lines.map((line) => (
-                <tr key={line.label}>
-                  <td className="py-0.5 pr-4">
-                    {line.label}
-                    {line.estimated && <span className="text-foreground/50"> (estimate)</span>}
-                  </td>
-                  <td className="text-right tabular-nums">{money(line.amount)}</td>
-                </tr>
-              ))}
-              {cost.status === "unknown" && (
-                <tr>
-                  <td className="py-0.5 pr-4 text-amber-700">+ short-term premium/fee (unknown)</td>
-                  <td className="text-right">?</td>
-                </tr>
-              )}
-              <tr className="border-t border-brand-100 font-semibold">
-                <td className="py-0.5 pr-4">Total</td>
-                <td className="text-right tabular-nums">{money(cost.total)}</td>
-              </tr>
-              {cost.refundableDeposit && (
-                <tr className="text-foreground/55">
-                  <td className="pt-1.5 pr-4">Refundable deposit (due at move-in, not in total)</td>
-                  <td className="pt-1.5 text-right tabular-nums">{money(cost.refundableDeposit)}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </details>
-      )}
-
-      <ListingActions
-        key={`${l.id}-${l.status}`}
-        listingId={l.id}
-        status={l.status}
-        notes={l.notes}
-        vendor={l.vendor}
-        quote={l.quote}
-        vendorListingCount={l.vendorListingCount}
-      />
-
-      {overviewSearchId && shortlisted && <AiOverview listingId={l.id} searchId={overviewSearchId} summary={l.overview} />}
+      <div className="relative z-10 mt-3 w-fit">
+        <StatusButtons key={`${l.id}-${l.status}`} listingId={l.id} status={l.status} />
+      </div>
     </li>
   );
 }
 
-// overviewSearchId (shortlist only): show the AI overview panel, made for this search
-export function FeedList({ feed, months, empty, overviewSearchId = null }) {
+// searchId: cards link to the listing's page for this search. from: "shortlist" for the back link.
+export function FeedList({ feed, months, empty, searchId = null, from = "results" }) {
   if (!feed.length) {
     return (
       <div className="mt-6 rounded-2xl border-2 border-dashed border-brand-200 bg-white/70 p-10 text-center">
@@ -358,7 +316,7 @@ export function FeedList({ feed, months, empty, overviewSearchId = null }) {
       {feed.length > PAGE_SIZE && <p className="mt-4 text-xs text-foreground/50">Showing the top {PAGE_SIZE} of {feed.length}.</p>}
       <ul className="mt-3 space-y-3">
         {feed.slice(0, PAGE_SIZE).map((l, i) => (
-          <ListingCard key={l.id} l={l} months={months} rank={i} overviewSearchId={overviewSearchId} />
+          <ListingCard key={l.id} l={l} months={months} rank={i} searchId={searchId} from={from} />
         ))}
       </ul>
     </>

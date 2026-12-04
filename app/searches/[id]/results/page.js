@@ -95,6 +95,7 @@ async function Results({ params, searchParams }) {
           <FeedList
             feed={feed}
             months={criteria.months}
+            searchId={search.id}
             empty="Nothing matches all of these criteria. Try loosening one in Adjust search."
           />
         </section>

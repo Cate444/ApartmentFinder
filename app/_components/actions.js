@@ -6,6 +6,7 @@ import { DEFAULT_USER_ID } from "@/lib/constants";
 import { geocode } from "@/lib/commute";
 import { policyByValue } from "@/app/vendors/policies";
 import { vendorMatcher } from "@/lib/vendors";
+import { getOverview } from "@/lib/overview";
 
 // NOTE: there are no logins yet (phase 1, run locally), so anyone who can reach the app can call
 // these actions. Add an auth check here before the app is ever deployed publicly.
@@ -164,4 +165,60 @@ export async function recordShortTermTerms(prevState, formData) {
   const { data: v } = await db().from("vendors").select("name").eq("id", vendorId).single();
   refresh();
   return { ok: true, errors: {}, message: `Saved for ${v?.name ?? vendorName} ✓ Totals updated for all of their listings.` };
+}
+
+// ---------------------------------------------------------------------------
+// Your own numbers for a listing's cost breakdown (user_listings.*_override, migration 008).
+// Blank = use what the listing says (or our estimate). "reset" clears them all.
+// ---------------------------------------------------------------------------
+const OVERRIDE_FIELDS = {
+  rent_override: "Rent",
+  utilities_monthly_override: "Utilities",
+  move_in_fees_override: "Move-in fees",
+  deposit_override: "Deposit",
+};
+
+export async function saveCostOverrides(prevState, formData) {
+  const listingId = String(formData.get("listing_id") ?? "");
+  if (!listingId) return { ok: false, errors: {}, message: "Missing listing." };
+  const reset = formData.get("intent") === "reset";
+  const fields = {};
+  const errors = {};
+  for (const key of Object.keys(OVERRIDE_FIELDS)) {
+    const value = reset ? null : numberOrNull(formData.get(key));
+    if (value !== null && (Number.isNaN(value) || value < 0)) errors[key] = "Enter $0 or more.";
+    else if (key === "rent_override" && value === 0) errors[key] = "Rent must be more than $0.";
+    fields[key] = value;
+  }
+  if (Object.keys(errors).length) return { ok: false, errors, message: "Please fix the highlighted fields." };
+
+  const { error } = await saveUserListing(listingId, fields);
+  if (error) {
+    const hint = /override/.test(error.message) ? " (run migration 008 in Supabase first)" : "";
+    return { ok: false, errors: {}, message: `Couldn't save: ${error.message}${hint}` };
+  }
+  refresh();
+  return { ok: true, errors: {}, message: reset ? "Back to the listing's numbers ✓" : "Saved ✓ Total updated." };
+}
+
+// ---------------------------------------------------------------------------
+// AI overview of a listing for a search: one OpenAI call, then cached in ai_summaries.
+// Only runs when you click the button (it spends API money).
+// ---------------------------------------------------------------------------
+export async function makeOverview(listingId, searchId, redo = false) {
+  if (!listingId || !searchId) return { error: "Missing listing or search." };
+  const { data: search } = await db()
+    .from("searches")
+    .select("id")
+    .eq("id", searchId)
+    .eq("user_id", DEFAULT_USER_ID)
+    .maybeSingle();
+  if (!search) return { error: "Search not found." };
+  try {
+    await getOverview(listingId, searchId, { redo });
+  } catch (e) {
+    return { error: `Couldn't get an overview: ${e.message}` };
+  }
+  refresh();
+  return { error: null };
 }

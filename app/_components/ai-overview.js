@@ -13,7 +13,7 @@ const COSTS = [
 const dollars = (n) => `$${Math.round(Number(n)).toLocaleString()}`;
 const range = ({ low, high }) => (Math.round(low) === Math.round(high) ? dollars(low) : `${dollars(low)}–${dollars(high)}`);
 
-// "✨ AI overview" on a shortlist card: pros, cons, and cost estimates.
+// "✨ AI overview" on a listing's page: pros, cons, and cost estimates.
 // Made on demand (one API call) and cached per listing + search.
 export default function AiOverview({ listingId, searchId, summary }) {
   const [pending, startTransition] = useTransition();
@@ -28,27 +28,32 @@ export default function AiOverview({ listingId, searchId, summary }) {
 
   if (!summary) {
     return (
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => run(false)}
-          disabled={pending}
-          className="rounded-full bg-brand-600 px-3 py-1 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-60"
-        >
-          {pending ? "✨ Reading the listing…" : "✨ AI overview: pros, cons & hidden costs"}
-        </button>
-        {error && <span className="text-xs text-red-600">{error}</span>}
+      <div>
+        <p className="text-sm text-foreground/60">
+          AI reads the whole post and weighs it against your search: pros, cons, and what the costs it doesn&apos;t list
+          will likely be. Takes about 5 seconds.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => run(false)}
+            disabled={pending}
+            className="rounded-full bg-brand-600 px-3 py-1 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+          >
+            {pending ? "✨ Reading the listing…" : "✨ Get the AI overview"}
+          </button>
+          {error && <span className="text-xs text-red-600">{error}</span>}
+        </div>
       </div>
     );
   }
 
   const costs = summary.estimated_costs ?? {};
   return (
-    <section className={`mt-4 rounded-xl border border-brand-100 bg-brand-50/40 p-4 text-sm ${pending ? "opacity-60" : ""}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-brand-800">✨ AI overview</h3>
+    <div className={`text-sm ${pending ? "opacity-60" : ""}`}>
+      <div className="flex justify-end">
         <span className="text-[11px] text-foreground/50">
-          {new Date(summary.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ·{" "}
+          Made {new Date(summary.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ·{" "}
           <button type="button" onClick={() => run(true)} disabled={pending} className="underline hover:text-brand-700">
             {pending ? "redoing…" : "redo"}
           </button>
@@ -93,6 +98,6 @@ export default function AiOverview({ listingId, searchId, summary }) {
       </table>
 
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-    </section>
+    </div>
   );
 }
