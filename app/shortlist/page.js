@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { db } from "@/lib/supabase";
-import { DEFAULT_USER_ID } from "@/lib/constants";
+import { currentUserId } from "@/lib/auth";
 import { criteriaFrom } from "@/lib/search";
 import { loadFeedData, loadCommutes, loadOverviews, buildFeed, FeedList } from "@/app/_components/feed";
 import LoadingScreen from "@/app/_components/loading-screen";
@@ -10,6 +10,7 @@ import LoadingScreen from "@/app/_components/loading-screen";
 export const metadata = { title: "Shortlist · ApartmentFinder" };
 
 async function Shortlist({ searchParams }) {
+  const userId = await currentUserId();
   await connection();
   const sp = await searchParams;
   const view = sp.view === "rejected" ? "rejected" : "shortlist";
@@ -18,7 +19,7 @@ async function Shortlist({ searchParams }) {
   const { data: latest } = await db()
     .from("searches")
     .select("*, destinations(id, label, address, lat, lng, city)")
-    .eq("user_id", DEFAULT_USER_ID)
+    .eq("user_id", userId)
     .order("last_run_at", { ascending: false })
     .limit(1)
     .maybeSingle();

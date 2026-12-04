@@ -3,9 +3,10 @@
 import { refresh } from "next/cache";
 import { db } from "@/lib/supabase";
 import { policyByValue } from "./policies";
+import { currentUserId } from "@/lib/auth";
 
-// NOTE: there are no logins yet (phase 1, run locally), so anyone who can reach the app can call
-// this action. Add an auth check here before the app is ever deployed publicly.
+// Any logged-in user can record a vendor's short-term terms; they're shared by everyone on purpose
+// (one phone call answers it for every listing that vendor manages).
 
 // "" → null, "$1,200" → 1200, junk → NaN
 function toNumber(value) {
@@ -14,6 +15,7 @@ function toNumber(value) {
 }
 
 export async function saveVendor(prevState, formData) {
+  await currentUserId(); // logged in
   const get = (key) => String(formData.get(key) ?? "").trim();
   const id = get("id");
   const policy = policyByValue[get("short_term_policy")];

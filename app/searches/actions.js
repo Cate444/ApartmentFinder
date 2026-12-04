@@ -3,12 +3,12 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
-import { DEFAULT_USER_ID } from "@/lib/constants";
+import { currentUserId } from "@/lib/auth";
 import { geocode, geocodePause } from "@/lib/commute";
 import { AMENITY_OPTIONS, CITY_OPTIONS } from "@/lib/search";
 
-// NOTE: there are no logins yet (phase 1, run locally), so anyone who can reach the app can call
-// these actions. Add an auth check here before the app is ever deployed publicly.
+// Every action starts with currentUserId() (logged-out callers go to /login) and only touches
+// that user's searches.
 
 const AMENITY_KEYS = AMENITY_OPTIONS.map(([k]) => k);
 
@@ -64,6 +64,7 @@ function parseCriteria(raw) {
 // New search (end of the survey)
 // ---------------------------------------------------------------------------
 export async function createSearch(prevState, formData) {
+  const userId = await currentUserId();
   let answers;
   try {
     answers = JSON.parse(String(formData.get("answers") ?? "{}"));
@@ -105,7 +106,7 @@ export async function createSearch(prevState, formData) {
   const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const { data: search, error } = await db()
     .from("searches")
-    .insert({ ...row, user_id: DEFAULT_USER_ID, name: String(answers.name ?? "").trim() || `Search from ${today}` })
+    .insert({ ...row, user_id: userId, name: String(answers.name ?? "").trim() || `Search from ${today}` })
     .select("id")
     .single();
   if (error) return { ok: false, message: `Couldn't save the search: ${error.message}` };
@@ -113,7 +114,7 @@ export async function createSearch(prevState, formData) {
   if (points.length) {
     const { error: e2 } = await db()
       .from("destinations")
-      .insert(points.map((p) => ({ ...p, search_id: search.id, user_id: DEFAULT_USER_ID })));
+      .insert(points.map((p) => ({ ...p, search_id: search.id, user_id: userId })));
     if (e2) return { ok: false, message: `Saved the search, but not its commute points: ${e2.message}` };
   }
 
@@ -124,6 +125,7 @@ export async function createSearch(prevState, formData) {
 // Adjusting a search from its results page
 // ---------------------------------------------------------------------------
 export async function updateSearch(prevState, formData) {
+  const userId = await currentUserId();
   const id = String(formData.get("search_id") ?? "");
   const raw = Object.fromEntries(formData);
   raw.cities = formData.getAll("cities");
@@ -136,7 +138,7 @@ export async function updateSearch(prevState, formData) {
     .from("searches")
     .update({ ...row, ...(name && { name }), last_run_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("user_id", DEFAULT_USER_ID);
+    .eq("user_id", userId);
   if (error) return { ok: false, errors: {}, message: `Couldn't save: ${error.message}` };
 
   refresh();
@@ -147,14 +149,16 @@ export async function updateSearch(prevState, formData) {
 // Previous searches
 // ---------------------------------------------------------------------------
 export async function searchAgain(formData) {
+  const userId = await currentUserId();
   const id = String(formData.get("search_id") ?? "");
-  await db().from("searches").update({ last_run_at: new Date().toISOString() }).eq("id", id).eq("user_id", DEFAULT_USER_ID);
+  await db().from("searches").update({ last_run_at: new Date().toISOString() }).eq("id", id).eq("user_id", userId);
   redirect(`/searches/${id}/results`);
 }
 
 export async function deleteSearch(formData) {
+  const userId = await currentUserId();
   const id = String(formData.get("search_id") ?? "");
   // Its commute points and their drive times go too (on delete cascade)
-  await db().from("searches").delete().eq("id", id).eq("user_id", DEFAULT_USER_ID);
+  await db().from("searches").delete().eq("id", id).eq("user_id", userId);
   redirect("/searches");
 }

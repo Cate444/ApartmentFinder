@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { db } from "@/lib/supabase";
-import { DEFAULT_USER_ID } from "@/lib/constants";
+import { currentUserId } from "@/lib/auth";
 import { timeAgo } from "@/lib/search";
 import { isCoupleFriendly } from "@/app/_components/feed";
 import CityChart from "@/app/_components/city-chart";
@@ -15,11 +15,12 @@ const median = (xs) => {
 
 // The two big choices. "Previous searches" shows how many there are and when the last one ran.
 async function Choices() {
+  const userId = await currentUserId();
   await connection();
   const { data: searches } = await db()
     .from("searches")
     .select("last_run_at")
-    .eq("user_id", DEFAULT_USER_ID)
+    .eq("user_id", userId)
     .order("last_run_at", { ascending: false });
   const count = searches?.length ?? 0;
   return <ChoiceCards count={count} last={searches?.[0]?.last_run_at} />;

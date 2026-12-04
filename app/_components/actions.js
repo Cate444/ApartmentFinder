@@ -2,20 +2,21 @@
 
 import { refresh } from "next/cache";
 import { db } from "@/lib/supabase";
-import { DEFAULT_USER_ID } from "@/lib/constants";
+import { currentUserId } from "@/lib/auth";
 import { geocode } from "@/lib/commute";
 import { policyByValue } from "@/app/vendors/policies";
 import { vendorMatcher } from "@/lib/vendors";
 import { getOverview } from "@/lib/overview";
 
-// NOTE: there are no logins yet (phase 1, run locally), so anyone who can reach the app can call
-// these actions. Add an auth check here before the app is ever deployed publicly.
+// Every action starts with currentUserId(), which sends logged-out callers to /login, and only
+// touches that user's rows. Vendors' short-term terms are shared by everyone on purpose.
 
 // ---------------------------------------------------------------------------
 // Commute points of a search (on the results page)
 // Drive times are filled in when the results page loads, behind the loading screen.
 // ---------------------------------------------------------------------------
 export async function addCommutePoint(prevState, formData) {
+  const userId = await currentUserId();
   const searchId = String(formData.get("search_id") ?? "");
   const label = String(formData.get("label") ?? "").trim();
   const address = String(formData.get("address") ?? "").trim();
@@ -23,6 +24,12 @@ export async function addCommutePoint(prevState, formData) {
   if (!label) errors.label = "Give it a short name.";
   if (!address) errors.address = "Enter an address or place.";
   if (Object.keys(errors).length) return { ok: false, errors, message: "", values: { label, address } };
+
+  // The search must be yours
+  if (searchId) {
+    const { data: own } = await db().from("searches").select("id").eq("id", searchId).eq("user_id", userId).maybeSingle();
+    if (!own) return { ok: false, errors: {}, message: "Search not found.", values: { label, address } };
+  }
 
   let place;
   try {
@@ -40,7 +47,7 @@ export async function addCommutePoint(prevState, formData) {
   }
 
   const { error } = await db().from("destinations").insert({
-    user_id: DEFAULT_USER_ID,
+    user_id: userId,
     search_id: searchId || null,
     label,
     address,
@@ -55,9 +62,10 @@ export async function addCommutePoint(prevState, formData) {
 }
 
 export async function deleteCommutePoint(formData) {
+  const userId = await currentUserId();
   const id = String(formData.get("id") ?? "");
   // Its saved drive times go too (commutes rows cascade on delete)
-  await db().from("destinations").delete().eq("id", id).eq("user_id", DEFAULT_USER_ID);
+  await db().from("destinations").delete().eq("id", id).eq("user_id", userId);
   refresh();
 }
 
@@ -68,9 +76,10 @@ const STATUSES = ["new", "saved", "contacted", "rejected"];
 
 // Upsert only touches the columns given, so changing the status keeps the notes and vice versa
 async function saveUserListing(listingId, fields) {
+  const userId = await currentUserId();
   return db()
     .from("user_listings")
-    .upsert({ user_id: DEFAULT_USER_ID, listing_id: listingId, ...fields }, { onConflict: "user_id,listing_id" });
+    .upsert({ user_id: userId, listing_id: listingId, ...fields }, { onConflict: "user_id,listing_id" });
 }
 
 export async function setListingStatus(listingId, status) {
@@ -105,6 +114,7 @@ const numberOrNull = (value) => {
 };
 
 export async function recordShortTermTerms(prevState, formData) {
+  const userId = await currentUserId();
   const get = (key) => String(formData.get(key) ?? "").trim();
   const listingId = get("listing_id");
   let vendorId = get("vendor_id");
@@ -139,7 +149,7 @@ export async function recordShortTermTerms(prevState, formData) {
     const { error } = await db()
       .from("short_term_quotes")
       .upsert(
-        { ...terms, listing_id: listingId, user_id: DEFAULT_USER_ID, quoted_at: new Date().toISOString() },
+        { ...terms, listing_id: listingId, user_id: userId, quoted_at: new Date().toISOString() },
         { onConflict: "listing_id,user_id" }
       );
     if (error) return { ok: false, errors: {}, message: `Couldn't save: ${error.message}` };
@@ -157,7 +167,7 @@ export async function recordShortTermTerms(prevState, formData) {
     const { error } = await db().from("vendors").update(terms).eq("id", vendorId);
     if (error) throw new Error(error.message);
     // The vendor's answer now covers this listing; drop any older listing-only answer so it can't override it
-    await db().from("short_term_quotes").delete().eq("listing_id", listingId).eq("user_id", DEFAULT_USER_ID);
+    await db().from("short_term_quotes").delete().eq("listing_id", listingId).eq("user_id", userId);
   } catch (e) {
     return { ok: false, errors: {}, message: `Couldn't save: ${e.message}` };
   }
@@ -206,16 +216,17 @@ export async function saveCostOverrides(prevState, formData) {
 // Only runs when you click the button (it spends API money).
 // ---------------------------------------------------------------------------
 export async function makeOverview(listingId, searchId, redo = false) {
+  const userId = await currentUserId();
   if (!listingId || !searchId) return { error: "Missing listing or search." };
   const { data: search } = await db()
     .from("searches")
     .select("id")
     .eq("id", searchId)
-    .eq("user_id", DEFAULT_USER_ID)
+    .eq("user_id", userId)
     .maybeSingle();
   if (!search) return { error: "Search not found." };
   try {
-    await getOverview(listingId, searchId, { redo });
+    await getOverview(listingId, searchId, { redo, userId });
   } catch (e) {
     return { error: `Couldn't get an overview: ${e.message}` };
   }

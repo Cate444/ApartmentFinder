@@ -1,18 +1,19 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { db } from "@/lib/supabase";
-import { DEFAULT_USER_ID } from "@/lib/constants";
+import { currentUserId } from "@/lib/auth";
 import Survey from "./survey";
 
 export const metadata = { title: "New search · ApartmentFinder" };
 
 // Commute points from earlier searches, offered as one-click picks (newest first, one per address)
 async function SurveyWithSuggestions() {
+  const userId = await currentUserId();
   await connection();
   const { data } = await db()
     .from("destinations")
     .select("label, address, lat, lng, city")
-    .eq("user_id", DEFAULT_USER_ID)
+    .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(50);
   const seen = new Set();

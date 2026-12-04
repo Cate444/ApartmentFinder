@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { db } from "@/lib/supabase";
-import { DEFAULT_USER_ID } from "@/lib/constants";
+import { currentUserId } from "@/lib/auth";
 import { searchArea, timeAgo } from "@/lib/search";
 
 export const metadata = { title: "Previous searches · ApartmentFinder" };
@@ -10,11 +10,12 @@ export const metadata = { title: "Previous searches · ApartmentFinder" };
 const longDate = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 async function SearchList() {
+  const userId = await currentUserId();
   await connection();
   const { data: searches, error } = await db()
     .from("searches")
     .select("id, name, last_run_at, cities, stay_months, min_price, max_price, beds_min, beds_max, destinations(label, city)")
-    .eq("user_id", DEFAULT_USER_ID)
+    .eq("user_id", userId)
     .order("last_run_at", { ascending: false });
   if (error) {
     return (

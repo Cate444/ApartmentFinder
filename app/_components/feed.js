@@ -6,7 +6,7 @@
 import { db } from "@/lib/supabase";
 import { stayCost, overridesFrom } from "@/lib/cost";
 import { fillMissingCommutes } from "@/lib/commute";
-import { DEFAULT_USER_ID } from "@/lib/constants";
+import { currentUserId } from "@/lib/auth";
 import { amenityLabel } from "@/lib/search";
 import Link from "next/link";
 import { StatusButtons } from "./listing-actions";
@@ -33,6 +33,7 @@ const LISTING_COLUMNS =
 // ---------------------------------------------------------------------------
 // listingId: just that one listing (for its page), even if its post has since been taken down
 export async function loadFeedData({ listingId = null } = {}) {
+  const userId = await currentUserId();
   const listingsQuery = listingId
     ? db().from("listings").select(`${LISTING_COLUMNS}, address, is_active, first_seen_at`).eq("id", listingId)
     : db().from("listings").select(LISTING_COLUMNS).eq("is_active", true).range(0, 9999);
@@ -42,8 +43,8 @@ export async function loadFeedData({ listingId = null } = {}) {
       .from("vendors")
       .select("id, name, phone, notes, short_term_policy, short_term_monthly_premium, short_term_flat_fee, min_lease_months"),
     // * so this works before and after migration 008 (the *_override columns)
-    db().from("user_listings").select("*").eq("user_id", DEFAULT_USER_ID),
-    db().from("short_term_quotes").select("*").eq("user_id", DEFAULT_USER_ID),
+    db().from("user_listings").select("*").eq("user_id", userId),
+    db().from("short_term_quotes").select("*").eq("user_id", userId),
   ]);
   const error = listingsRes.error ?? vendorsRes.error ?? mineRes.error ?? quotesRes.error;
   if (error) throw new Error(error.message);

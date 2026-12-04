@@ -1,7 +1,9 @@
 import { Geist, Geist_Mono, DM_Serif_Display } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
+import { Suspense } from "react";
 import HouseMark from "./_components/house-mark";
+import UserMenu from "./_components/user-menu";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -24,13 +26,6 @@ export const metadata = {
   description: "Find mid-term housing and see the true cost of your stay",
 };
 
-const NAV = [
-  ["/searches/new", "New search"],
-  ["/searches", "Previous searches"],
-  ["/shortlist", "⭐ Shortlist"],
-  ["/vendors", "Call sheet"],
-];
-
 export default function RootLayout({ children }) {
   return (
     <html
@@ -44,17 +39,9 @@ export default function RootLayout({ children }) {
               <HouseMark />
               <span className="font-display text-2xl text-brand-700">ApartmentFinder</span>
             </Link>
-            <nav className="ml-auto flex flex-wrap gap-1 text-sm">
-              {NAV.map(([href, label]) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="rounded-full px-3 py-1.5 font-medium text-foreground/75 transition-colors hover:bg-brand-50 hover:text-brand-700"
-                >
-                  {label}
-                </Link>
-              ))}
-            </nav>
+            <Suspense>
+              <UserMenu />
+            </Suspense>
           </div>
         </header>
         <div className="flex-1">{children}</div>
