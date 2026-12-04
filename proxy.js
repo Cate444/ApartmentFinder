@@ -7,6 +7,10 @@ import { createServerClient } from "@supabase/ssr";
 const PUBLIC_PATHS = ["/login"];
 
 export async function proxy(request) {
+  // Logins switched off (see lib/auth.js): no gate, and /login just goes home
+  if (process.env.AUTH_BYPASS === "true") {
+    return request.nextUrl.pathname === "/login" ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
+  }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
     cookies: {

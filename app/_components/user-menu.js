@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { currentUser } from "@/lib/auth";
+import { currentUser, AUTH_BYPASS } from "@/lib/auth";
 import { logOut } from "@/app/login/actions";
 
 const NAV = [
@@ -26,12 +26,14 @@ export default async function UserMenu() {
           {label}
         </Link>
       ))}
-      <form action={logOut} className="ml-2 flex items-center gap-2 border-l border-brand-100 pl-3">
-        <span className="hidden text-xs text-foreground/55 sm:inline">{user.name}</span>
-        <button className="rounded-full px-2.5 py-1 text-xs font-medium text-foreground/60 hover:bg-brand-50 hover:text-brand-700">
-          Log out
-        </button>
-      </form>
+      {!AUTH_BYPASS && (
+        <form action={logOut} className="ml-2 flex items-center gap-2 border-l border-brand-100 pl-3">
+          <span className="hidden text-xs text-foreground/55 sm:inline">{user.name}</span>
+          <button className="rounded-full px-2.5 py-1 text-xs font-medium text-foreground/60 hover:bg-brand-50 hover:text-brand-700">
+            Log out
+          </button>
+        </form>
+      )}
     </nav>
   );
 }
