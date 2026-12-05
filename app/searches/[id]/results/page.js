@@ -91,6 +91,16 @@ async function Results({ params, searchParams }) {
               {sortLink("commute", "Shortest commute")}
             </div>
           </div>
+          <Link
+            href={`/searches/${search.id}/paste`}
+            className="mt-3 flex items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-brand-200 bg-white/70 px-4 py-3 text-sm hover:border-brand-400 hover:bg-white"
+          >
+            <span>
+              <span className="font-semibold text-brand-700">＋ Paste a listing from another site</span>
+              <span className="text-foreground/55"> · Facebook Marketplace, KSL, a complex&apos;s website…</span>
+            </span>
+            <span className="text-brand-700">→</span>
+          </Link>
           {note && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{note}</p>}
           <FeedList
             feed={feed}

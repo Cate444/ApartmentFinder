@@ -93,7 +93,7 @@ export default function CriteriaForm({ search }) {
         </label>
         <label className="mt-5 flex items-center gap-2 text-sm">
           <input type="checkbox" name="needs_pets" defaultChecked={search.needs_pets} className="accent-brand-600" />
-          🐾 Must allow pets
+          Must allow pets
         </label>
       </div>
       <CheckList title="Cities" name="cities" options={CITY_OPTIONS.map((c) => [c, c])} selected={search.cities ?? []} emptyText="anywhere" />

@@ -18,7 +18,7 @@ async function SurveyWithSuggestions() {
     .limit(50);
   const seen = new Set();
   const suggestions = (data ?? []).filter((p) => p.lat != null && !seen.has(p.address) && seen.add(p.address)).slice(0, 8);
-  return <Survey suggestions={suggestions} />;
+  return <Survey suggestions={suggestions} today={new Date().toISOString()} />;
 }
 
 export default function NewSearchPage() {

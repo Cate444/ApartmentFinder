@@ -2,24 +2,21 @@
 
 import { useActionState, useState } from "react";
 import { saveCostOverrides } from "./actions";
-import TermsForm from "./terms-form";
 
 const money = (n) => (n == null ? "?" : `$${Math.round(Number(n)).toLocaleString()}`);
 const box =
   "mt-1 block w-full rounded-lg border border-brand-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
 
-// The cost breakdown on a listing's page: every line of the total, where it came from, and two ways
-// to change it: your own numbers (rent, utilities, move-in fees, deposit) and the landlord's
-// short-term terms (saved on the vendor, so it covers all their listings).
-export default function CostEditor({ listing, cost, months, overrides, vendor, quote, vendorListingCount }) {
-  const [open, setOpen] = useState(null); // "numbers" | "terms" | null
-  const toggle = (which) => setOpen((v) => (v === which ? null : which));
+// The cost breakdown on a listing's page: every line of the total, where it came from, and your own
+// numbers (rent, utilities, move-in fees, deposit). Short-term terms have their own box (short-term-box.js).
+export default function CostEditor({ listing, cost, months, overrides }) {
+  const [open, setOpen] = useState(false);
 
   return (
     <div>
       {cost.status === "refuses" && (
         <p className="rounded-xl bg-neutral-100 p-3 text-sm text-neutral-700">
-          The landlord only does 12-month leases, so there&apos;s no short-stay total. If that changes, update the short-term terms below.
+          The landlord only does 12-month leases, so there&apos;s no short-stay total. If that changes, update the short-term box.
         </p>
       )}
       {cost.status === "no_price" && (
@@ -44,9 +41,9 @@ export default function CostEditor({ listing, cost, months, overrides, vendor, q
               <tr className="border-b border-brand-50">
                 <td className="py-1.5 pr-4 text-amber-700">
                   + short-term premium or fee{" "}
-                  <button type="button" onClick={() => toggle("terms")} className="underline">
+                  <a href="#short-term" className="underline">
                     (unknown: record it)
-                  </button>
+                  </a>
                 </td>
                 <td className="py-1.5 text-right">?</td>
               </tr>
@@ -73,18 +70,14 @@ export default function CostEditor({ listing, cost, months, overrides, vendor, q
       )}
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <ToggleButton active={open === "numbers"} onClick={() => toggle("numbers")}>
+        <ToggleButton active={open} onClick={() => setOpen((v) => !v)}>
           ✏️ Edit numbers
         </ToggleButton>
-        <ToggleButton active={open === "terms"} onClick={() => toggle("terms")}>
-          📞 {quote || (vendor && vendor.short_term_policy !== "unknown") ? "Edit short-term terms" : "Record short-term terms"}
-        </ToggleButton>
       </div>
-      {open === "numbers" && (
+      {open && (
         // Remount after a reset so the boxes empty out
         <NumbersForm key={Object.values(overrides).every((v) => v == null) ? "none" : "some"} listing={listing} cost={cost} overrides={overrides} months={months} />
       )}
-      {open === "terms" && <TermsForm listingId={listing.id} vendor={vendor} quote={quote} vendorListingCount={vendorListingCount} />}
     </div>
   );
 }

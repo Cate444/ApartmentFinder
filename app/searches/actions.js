@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
 import { currentUserId } from "@/lib/auth";
 import { geocode, geocodePause } from "@/lib/commute";
-import { AMENITY_OPTIONS, CITY_OPTIONS } from "@/lib/search";
+import { AMENITY_OPTIONS, CITY_OPTIONS, autoSearchName } from "@/lib/search";
 
 // Every action starts with currentUserId() (logged-out callers go to /login) and only touches
 // that user's searches.
@@ -103,10 +103,9 @@ export async function createSearch(prevState, formData) {
     points.push({ label, address, lat: place.lat, lng: place.lng, city: place.city });
   }
 
-  const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const { data: search, error } = await db()
     .from("searches")
-    .insert({ ...row, user_id: userId, name: String(answers.name ?? "").trim() || `Search from ${today}` })
+    .insert({ ...row, user_id: userId, name: String(answers.name ?? "").trim() || autoSearchName(points, row.stay_months, new Date()) })
     .select("id")
     .single();
   if (error) return { ok: false, message: `Couldn't save the search: ${error.message}` };

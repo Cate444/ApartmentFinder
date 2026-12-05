@@ -26,7 +26,7 @@ const inRange = (value, min, max) =>
   (value != null && (min == null || Number(value) >= min) && (max == null || Number(value) <= max));
 
 const LISTING_COLUMNS =
-  "id, url, title, city, lat, lng, base_rent, beds, baths, level, furnished, pets_allowed, amenities, available_date, rental_type, occupancy, is_housing, utilities_type, utilities_monthly, lease_terms, fees, vendor_id, source:sources(name)";
+  "id, url, title, city, lat, lng, base_rent, beds, baths, level, furnished, pets_allowed, amenities, available_date, rental_type, occupancy, is_housing, utilities_type, utilities_monthly, lease_terms, fees, vendor_id, created_by, source:sources(name)";
 
 // ---------------------------------------------------------------------------
 // Data
@@ -34,9 +34,11 @@ const LISTING_COLUMNS =
 // listingId: just that one listing (for its page), even if its post has since been taken down
 export async function loadFeedData({ listingId = null } = {}) {
   const userId = await currentUserId();
+  // Crawled listings are shared; pasted ones (created_by) only show to the person who pasted them
+  const visible = `created_by.is.null,created_by.eq.${userId}`;
   const listingsQuery = listingId
-    ? db().from("listings").select(`${LISTING_COLUMNS}, address, is_active, first_seen_at`).eq("id", listingId)
-    : db().from("listings").select(LISTING_COLUMNS).eq("is_active", true).range(0, 9999);
+    ? db().from("listings").select(`${LISTING_COLUMNS}, address, is_active, first_seen_at`).eq("id", listingId).or(visible)
+    : db().from("listings").select(LISTING_COLUMNS).eq("is_active", true).or(visible).range(0, 9999);
   const [listingsRes, vendorsRes, mineRes, quotesRes] = await Promise.all([
     listingsQuery,
     db()

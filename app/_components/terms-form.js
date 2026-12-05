@@ -32,7 +32,7 @@ export default function TermsForm({ listingId, vendor, quote, vendorListingCount
         ) : (
           "No landlord is named on this post."
         )}{" "}
-        Doesn&apos;t add it to your shortlist.
+        Recording terms doesn&apos;t save the listing.
       </p>
 
       <div className="mt-2 grid gap-3 sm:grid-cols-2">

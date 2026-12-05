@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { createSearch } from "../actions";
-import { AMENITY_OPTIONS, CITY_OPTIONS, FURNISHED_OPTIONS, amenityLabel } from "@/lib/search";
+import { AMENITY_OPTIONS, CITY_OPTIONS, FURNISHED_OPTIONS, amenityLabel, autoSearchName } from "@/lib/search";
 
 const EMPTY = {
   name: "",
@@ -76,7 +76,8 @@ function NumberField({ label, value, onChange, prefix, step = "1", placeholder =
 
 const toggle = (list, item) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
-export default function Survey({ suggestions }) {
+// today: from the server (for the suggested name); missing while the page is still loading
+export default function Survey({ suggestions, today }) {
   const [a, setA] = useState(EMPTY);
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState({ label: "", address: "" });
@@ -134,7 +135,7 @@ export default function Survey({ suggestions }) {
           )}
           <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
             <label className="text-sm font-medium text-foreground/75">
-              Name
+              Label <span className="font-normal text-foreground/50">(work, school…)</span>
               <input value={draft.label} placeholder="Work" onChange={(e) => setDraft({ ...draft, label: e.target.value })} className={input} />
             </label>
             <label className="text-sm font-medium text-foreground/75">
@@ -189,7 +190,7 @@ export default function Survey({ suggestions }) {
       body: (
         <>
           <div className="flex flex-wrap gap-2">
-            {[15, 20, 25, 30, 40, 60].map((m) => (
+            {[10, 15, 20, 25, 30, 40, 60].map((m) => (
               <Chip key={m} on={a.max_commute_minutes === m} onClick={() => set({ max_commute_minutes: m })}>
                 {m} min
               </Chip>
@@ -237,7 +238,7 @@ export default function Survey({ suggestions }) {
         <>
           <p className="text-sm font-medium text-foreground/75">Do you have pets?</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Chip on={a.needs_pets} onClick={() => set({ needs_pets: true })}>🐾 Yes, must allow pets</Chip>
+            <Chip on={a.needs_pets} onClick={() => set({ needs_pets: true })}>Yes, must allow pets</Chip>
             <Chip on={!a.needs_pets} onClick={() => set({ needs_pets: false })}>Don&apos;t care</Chip>
           </div>
           <p className="mt-6 text-sm font-medium text-foreground/75">Furnished?</p>
@@ -282,12 +283,12 @@ export default function Survey({ suggestions }) {
     {
       key: "review",
       title: "Looks good?",
-      hint: "Name your search so you can find it again later.",
+      hint: "Name your search so you can find it again later, or leave it blank and we\u2019ll name it for you.",
       body: (
         <>
           <label className="block max-w-md text-sm font-medium text-foreground/75">
             Search name <span className="font-normal text-foreground/50">(optional)</span>
-            <input value={a.name} placeholder="Winter in Utah County" onChange={(e) => set({ name: e.target.value })} className={input} />
+            <input value={a.name} placeholder={today ? autoSearchName(a.points, a.stay_months, today) : ""} onChange={(e) => set({ name: e.target.value })} className={input} />
           </label>
           <dl className="mt-6 divide-y divide-brand-100 rounded-2xl border border-brand-100 bg-white">
             {[
@@ -328,7 +329,7 @@ export default function Survey({ suggestions }) {
   const errorStep = state.step === "commute" ? 1 : null;
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-10">
+    <div className="mx-auto max-w-3xl px-4 py-10">
       <div className="flex items-center justify-between text-xs font-medium text-foreground/50">
         <span>
           Question {step + 1} of {steps.length}

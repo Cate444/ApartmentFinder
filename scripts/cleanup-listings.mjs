@@ -57,7 +57,7 @@ console.log(`\nHid ${await hideDuplicateListings(supabase)} repeat post(s) of th
 // ---------------------------------------------------------------------------
 // 3. Removed posts
 // ---------------------------------------------------------------------------
-const { data: stillActive, error: e2 } = await supabase.from("listings").select("id, url").eq("is_active", true).range(0, 9999);
+const { data: stillActive, error: e2 } = await supabase.from("listings").select("id, url").eq("is_active", true).is("created_by", null).range(0, 9999); // not pasted ones (Facebook etc. block bots)
 if (e2) throw new Error(e2.message);
 const active = stillActive.filter((l) => l.url);
 console.log(`\nChecking ${active.length} active listings for removed posts…`);

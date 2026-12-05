@@ -116,6 +116,7 @@ async function CallSheet() {
       .from("listings")
       .select("id, vendor_id, url, title, city, base_rent, beds, baths, rental_type, occupancy, is_housing, lease_terms")
       .not("vendor_id", "is", null)
+      .is("created_by", null) // pasted listings are private to whoever pasted them
       .eq("is_active", true),
   ]);
   const error = vendorsRes.error ?? listingsRes.error;

@@ -8,13 +8,14 @@ import { loadFeedData, loadCommutes, loadOverviews, buildFeed, MatchBadge, Terms
 import { StatusButtons, NotesForm } from "@/app/_components/listing-actions";
 import AiOverview from "@/app/_components/ai-overview";
 import CostEditor from "@/app/_components/cost-editor";
+import ShortTermBox from "@/app/_components/short-term-box";
 import LoadingScreen from "@/app/_components/loading-screen";
 import { loadSearch } from "../../load-search";
 
 export const metadata = { title: "Listing · ApartmentFinder" };
 
 // One listing, seen through a search: the search decides the stay length, commute points, and
-// nice-to-haves. Cards on the results page and the shortlist link here.
+// nice-to-haves. Cards on the results page and the Saved page link here.
 async function Listing({ params, searchParams }) {
   await connection();
   const [{ id, listingId }, sp] = await Promise.all([params, searchParams]);
@@ -40,7 +41,8 @@ async function Listing({ params, searchParams }) {
     vendorListingCount = count ?? 0;
   }
 
-  const back = sp.from === "shortlist" ? { href: "/shortlist", text: "← Your shortlist" } : { href: `/searches/${id}/results`, text: "← Results" };
+  const back =
+    sp.from === "shortlist" || sp.added ? { href: "/shortlist", text: "← Your saved listings" } : { href: `/searches/${id}/results`, text: "← Results" };
   const facts = [
     `${l.beds ?? "?"} bd · ${l.baths ?? "?"} ba`,
     l.city,
@@ -56,6 +58,13 @@ async function Listing({ params, searchParams }) {
       <Link href={back.href} className="text-sm text-foreground/60 hover:text-brand-700">
         {back.text}
       </Link>
+      {sp.added && (
+        <p className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-900 ring-1 ring-green-200">
+          {sp.added === "already"
+            ? "We already had this listing, so here it is. It's on your Saved page."
+            : "Added and saved ✓ The AI read the post; check the facts and numbers below, and fix any under Edit numbers."}
+        </p>
+      )}
 
       {/* Header */}
       <header className="mt-3 rounded-3xl border border-brand-100 bg-white p-6 shadow-sm">
@@ -98,15 +107,23 @@ async function Listing({ params, searchParams }) {
             <AiOverview listingId={l.id} searchId={search.id} summary={l.overview} />
           </Section>
 
+          <Section id="short-term" title="Short-term price" note="Most landlords charge extra for a lease under 12 months. Ask them, then record it here.">
+            <ShortTermBox
+              listingId={l.id}
+              cost={l.cost}
+              terms={l.terms}
+              vendor={l.vendor}
+              quote={l.quote}
+              vendorListingCount={vendorListingCount}
+            />
+          </Section>
+
           <Section title="How we got the total" note={`For a ${criteria.months}-month stay, from your search “${search.name}”.`}>
             <CostEditor
               listing={{ id: l.id, base_rent: l.base_rent, lease_terms: l.lease_terms }}
               cost={l.cost}
               months={criteria.months}
               overrides={l.overrides}
-              vendor={l.vendor}
-              quote={l.quote}
-              vendorListingCount={vendorListingCount}
             />
           </Section>
         </div>
@@ -115,6 +132,7 @@ async function Listing({ params, searchParams }) {
           <Section title="Where we found it">
             <p className="text-sm">
               {l.source?.name ?? "Unknown site"}
+              {l.created_by && <span className="text-foreground/50"> · pasted by you</span>}
               {l.first_seen_at && (
                 <span className="text-foreground/50">
                   {" "}
@@ -124,14 +142,16 @@ async function Listing({ params, searchParams }) {
             </p>
             {l.vendor_name && <p className="mt-1 text-sm text-foreground/70">Listed by {l.vendor_name}</p>}
             {l.vendor?.phone && <p className="text-sm text-foreground/70">📞 {l.vendor.phone}</p>}
-            <a
-              href={l.url}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-3 inline-block rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700"
-            >
-              View the original post ↗
-            </a>
+            {l.url && (
+              <a
+                href={l.url}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 block rounded-xl bg-brand-600 px-4 py-3 text-center text-base font-semibold text-white shadow-sm hover:bg-brand-700"
+              >
+                View the real listing on {l.source?.name ?? "the site"} ↗
+              </a>
+            )}
           </Section>
 
           {points.length > 0 && (
@@ -172,9 +192,9 @@ async function Listing({ params, searchParams }) {
   );
 }
 
-function Section({ title, note, children }) {
+function Section({ id, title, note, children }) {
   return (
-    <section className="rounded-2xl border border-brand-100 bg-white p-5 shadow-sm">
+    <section id={id} className="scroll-mt-20 rounded-2xl border border-brand-100 bg-white p-5 shadow-sm">
       <h2 className="font-display text-xl text-brand-800">{title}</h2>
       {note && <p className="mb-3 text-xs text-foreground/50">{note}</p>}
       <div className={note ? "" : "mt-3"}>{children}</div>

@@ -46,7 +46,7 @@ export default function RootLayout({ children }) {
         </header>
         <div className="flex-1">{children}</div>
         <footer className="border-t border-brand-100 py-6 text-center text-xs text-foreground/50">
-          ApartmentFinder · CS 452 · listings from Craigslist and Rentler, Utah County
+          ApartmentFinder · CS 452 · listings from Craigslist and Rentler, plus ones you paste · Utah County
         </footer>
       </body>
     </html>

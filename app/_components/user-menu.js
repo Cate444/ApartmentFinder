@@ -6,7 +6,7 @@ import { logOut } from "@/app/login/actions";
 const NAV = [
   ["/searches/new", "New search"],
   ["/searches", "Previous searches"],
-  ["/shortlist", "⭐ Shortlist"],
+  ["/shortlist", "Saved"],
   ["/vendors", "Call sheet"],
 ];
 

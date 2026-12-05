@@ -7,7 +7,7 @@ import { criteriaFrom } from "@/lib/search";
 import { loadFeedData, loadCommutes, loadOverviews, buildFeed, FeedList } from "@/app/_components/feed";
 import LoadingScreen from "@/app/_components/loading-screen";
 
-export const metadata = { title: "Shortlist · ApartmentFinder" };
+export const metadata = { title: "Saved · ApartmentFinder" };
 
 async function Shortlist({ searchParams }) {
   const userId = await currentUserId();
@@ -64,6 +64,11 @@ async function Shortlist({ searchParams }) {
         ) : null}
         .
       </p>
+      {latest && view === "shortlist" && (
+        <Link href={`/searches/${latest.id}/paste`} className="mt-3 inline-block text-sm font-medium text-brand-700 hover:underline">
+          ＋ Paste a listing from another site
+        </Link>
+      )}
       <FeedList
         feed={feed}
         months={criteria.months}
@@ -78,8 +83,8 @@ async function Shortlist({ searchParams }) {
 export default function ShortlistPage({ searchParams }) {
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-10">
-      <h1 className="font-display text-4xl text-brand-800">Your shortlist</h1>
-      <Suspense fallback={<LoadingScreen title="Pulling up your shortlist" />}>
+      <h1 className="font-display text-4xl text-brand-800">Your saved listings</h1>
+      <Suspense fallback={<LoadingScreen title="Pulling up your saved listings" />}>
         <Shortlist searchParams={searchParams} />
       </Suspense>
     </main>
