@@ -20,24 +20,34 @@ This is the database as built through migration 009. The [initial ERD in PROPOSA
 
 **Pasted listings (12/05).** Anyone can paste a post from a site we don't crawl (Facebook Marketplace, KSL, a complex's website). The AI reads it into a normal `listings` row with `created_by` set to that user and `source_id` set to the site the link is from ("Manual paste" when there's no link). No schema change was needed: `created_by` and the `paste` source kind were in the original design. A pasted listing is private: only its `created_by` user sees it, and the call sheet, duplicate hiding, and dead-post cleanup skip it.
 
+**How to read the diagram.** Each box is one table. It lists every column, with its type on the left, then the column name, then a key marker: **PK** (primary key), **FK** (foreign key), or **UK** (unique). Coded columns have a short note on the right listing their allowed values or meaning. Each line joins two tables and is labeled with the foreign key column that makes the link; for example, `listings.vendor_id` points to `vendors.id`. The line ends show how many rows can be on each side: `||` = exactly one, `o|` = zero or one, and the crow's foot `o{` = zero or more.
+
+There are 12 boxes:
+
+- **`listings`** (center) is the hub: one row per real rental post, with its rent, size, utilities, fees, lease terms, and the fields the AI fills in. Almost every other table links to it.
+- **Shared by everyone:** `sources` (the site a listing came from), `vendors` (property managers and their short-term terms), `price_snapshots` (rent history), and `commutes` (cached drive minutes between a listing and a destination).
+- **Owned by one user:** `searches`, `destinations` (commute points), `user_listings` (saved / not interested, notes, and your own cost numbers), `short_term_quotes`, and `ai_summaries` (made for a listing within one search).
+- **Logins:** `auth_users` is Supabase Auth's own account table (email and hashed password). Our `users` table links to it through `users.auth_id`.
+- **Linking tables:** `user_listings` and `commutes` use two foreign keys together as their primary key (PK, FK), so each user–listing or listing–destination pair appears only once.
+
 ```mermaid
 erDiagram
-    vendors |o--o{ listings : "manages"
-    sources ||--o{ listings : provides
-    listings ||--o{ price_snapshots : "price history"
-    auth_users ||--o| users : "logs in as"
-    users |o--o{ listings : "pastes (private)"
-    users ||--o{ searches : creates
-    searches |o--o{ destinations : "commutes to"
-    users |o--o{ destinations : "commutes to"
-    listings ||--o{ short_term_quotes : "quoted for"
-    users ||--o{ short_term_quotes : records
-    users ||--o{ user_listings : tracks
-    listings ||--o{ user_listings : "tracked as"
-    listings ||--o{ commutes : ""
-    destinations ||--o{ commutes : ""
-    listings ||--o{ ai_summaries : ""
-    searches ||--o{ ai_summaries : ""
+    auth_users ||--o| users : "users.auth_id"
+    users ||--o{ searches : "searches.user_id"
+    users |o--o{ listings : "listings.created_by (pasted)"
+    users |o--o{ destinations : "destinations.user_id"
+    searches |o--o{ destinations : "destinations.search_id"
+    users ||--o{ user_listings : "user_listings.user_id"
+    listings ||--o{ user_listings : "user_listings.listing_id"
+    users ||--o{ short_term_quotes : "short_term_quotes.user_id"
+    listings ||--o{ short_term_quotes : "short_term_quotes.listing_id"
+    sources ||--o{ listings : "listings.source_id"
+    vendors |o--o{ listings : "listings.vendor_id"
+    listings ||--o{ price_snapshots : "price_snapshots.listing_id"
+    listings ||--o{ commutes : "commutes.listing_id"
+    destinations ||--o{ commutes : "commutes.destination_id"
+    listings ||--o{ ai_summaries : "ai_summaries.listing_id"
+    searches ||--o{ ai_summaries : "ai_summaries.search_id"
 
     vendors {
         uuid id PK

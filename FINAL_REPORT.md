@@ -6,7 +6,7 @@ CS 452 Final Project · Repo: https://github.com/Cate444/ApartmentFinder · Live
 
 ## Project summary
 
-ApartmentFinder helps people who need housing for a few months (an internship, a contract, a move) find a rental in Utah County and see what the **whole stay** will really cost. It collects over 1,000 listings from Craigslist and Rentler (plus any post you paste in) into one Postgres database. It then ranks them against your search by total cost: rent, the short-term premium a landlord charges for a lease under 12 months, utilities, and move-in fees. Each listing also shows drive times to the places you need to go and an AI summary of its pros and cons.
+ApartmentFinder helps people who need housing for a few months (an internship, a contract, a move) find a rental in Utah County and see what the **whole stay** will really cost. It collects over 1,000 listings from Craigslist and Rentler (plus any post you paste in) into one Postgres database. It then ranks them against your search by total cost: rent, the short-term premium a landlord charges for a lease under 12 months, utilities, and move-in fees. Each listing also shows drive times to the places you need to go and an AI summary of its pros and cons. This is a place to compare the over all cost and benefits of a short term stay. 
 
 ## Demo
 
@@ -56,26 +56,182 @@ flowchart LR
 
 ### Database (ERD)
 
-There are 11 tables. Listings, vendors, and drive times are shared by everyone. Searches, saved listings, notes, quotes, cost numbers, and pasted listings belong to one user. The full ERD with every column is in [ERD.md](ERD.md). The original design is in [PROPOSAL.md](PROPOSAL.md#initial-erd).
+**How to read the diagram.** Each box is one table. It lists every column, with its type on the left, then the column name, then a key marker: **PK** (primary key), **FK** (foreign key), or **UK** (unique). Coded columns have a short note on the right listing their allowed values or meaning. Each line joins two tables and is labeled with the foreign key column that makes the link; for example, `listings.vendor_id` points to `vendors.id`. The line ends show how many rows can be on each side: `||` = exactly one, `o|` = zero or one, and the crow's foot `o{` = zero or more.
+
+There are 12 boxes:
+
+- **`listings`** (center) is the hub: one row per real rental post, with its rent, size, utilities, fees, lease terms, and the fields the AI fills in. Almost every other table links to it.
+- **Shared by everyone:** `sources` (the site a listing came from), `vendors` (property managers and their short-term terms), `price_snapshots` (rent history), and `commutes` (cached drive minutes between a listing and a destination).
+- **Owned by one user:** `searches`, `destinations` (commute points), `user_listings` (saved / not interested, notes, and your own cost numbers), `short_term_quotes`, and `ai_summaries` (made for a listing within one search).
+- **Logins:** `auth_users` is Supabase Auth's own account table (email and hashed password). Our `users` table links to it through `users.auth_id`.
+- **Linking tables:** `user_listings` and `commutes` use two foreign keys together as their primary key (PK, FK), so each user–listing or listing–destination pair appears only once.
+
+More background on each table, and how the design changed, is in [ERD.md](ERD.md). The original design is in [PROPOSAL.md](PROPOSAL.md#initial-erd).
 
 ```mermaid
 erDiagram
-    auth_users ||--o| users : "logs in as"
-    users ||--o{ searches : creates
-    users |o--o{ listings : "pastes (private)"
-    users ||--o{ user_listings : "saves, notes, own numbers"
-    users ||--o{ short_term_quotes : records
-    searches |o--o{ destinations : "commutes to"
-    users |o--o{ destinations : "commutes to"
-    sources ||--o{ listings : provides
-    vendors |o--o{ listings : manages
-    listings ||--o{ price_snapshots : "price history"
-    listings ||--o{ user_listings : ""
-    listings ||--o{ short_term_quotes : ""
-    listings ||--o{ commutes : ""
-    destinations ||--o{ commutes : "drive minutes"
-    listings ||--o{ ai_summaries : ""
-    searches ||--o{ ai_summaries : "pros/cons for this search"
+    auth_users ||--o| users : "users.auth_id"
+    users ||--o{ searches : "searches.user_id"
+    users |o--o{ listings : "listings.created_by (pasted)"
+    users |o--o{ destinations : "destinations.user_id"
+    searches |o--o{ destinations : "destinations.search_id"
+    users ||--o{ user_listings : "user_listings.user_id"
+    listings ||--o{ user_listings : "user_listings.listing_id"
+    users ||--o{ short_term_quotes : "short_term_quotes.user_id"
+    listings ||--o{ short_term_quotes : "short_term_quotes.listing_id"
+    sources ||--o{ listings : "listings.source_id"
+    vendors |o--o{ listings : "listings.vendor_id"
+    listings ||--o{ price_snapshots : "price_snapshots.listing_id"
+    listings ||--o{ commutes : "commutes.listing_id"
+    destinations ||--o{ commutes : "commutes.destination_id"
+    listings ||--o{ ai_summaries : "ai_summaries.listing_id"
+    searches ||--o{ ai_summaries : "ai_summaries.search_id"
+
+    vendors {
+        uuid id PK
+        text name UK "unique, case-insensitive"
+        text website
+        text phone
+        text short_term_policy "unknown, none, premium, flat_fee, both, refuses"
+        numeric short_term_monthly_premium "x: extra $ per month"
+        numeric short_term_flat_fee "y: one-time $"
+        int min_lease_months
+        boolean not_viable "generated: policy = refuses"
+        text notes
+        timestamptz updated_at
+    }
+    listings {
+        uuid id PK
+        int source_id FK "unique with source_listing_id"
+        text source_listing_id "site's own post id"
+        uuid vendor_id FK "null = private landlord or unknown"
+        uuid created_by FK "user who pasted it (only they see it); null = crawled, shared"
+        text url UK
+        text title
+        text property_name
+        text address
+        text city
+        numeric base_rent
+        numeric beds
+        numeric baths
+        int sqft
+        text rental_type "whole_unit, private_room, shared_room"
+        text occupancy "singles_only, married_only, anyone"
+        text level "basement, ground, upper"
+        text utilities_type "included, flat, variable"
+        numeric utilities_monthly
+        text_array utilities_included
+        text_array amenities
+        boolean furnished
+        boolean pets_allowed
+        jsonb lease_terms "lengths offered, short-term notes"
+        jsonb fees
+        text raw_text "original post, for re-processing"
+        boolean is_housing "AI: false = commercial or not a rental"
+        timestamptz ai_extracted_at "null = AI step not run yet"
+        text ai_model
+        timestamptz posted_at
+        timestamptz first_seen_at
+        timestamptz last_seen_at
+        boolean is_active "false = removed or repeat post"
+    }
+    sources {
+        int id PK
+        text name UK
+        text kind "scraper or paste"
+        text base_url
+        timestamptz last_run_at
+    }
+    price_snapshots {
+        bigint id PK
+        uuid listing_id FK
+        numeric rent
+        timestamptz captured_at
+    }
+    auth_users {
+        uuid id PK "Supabase Auth (auth.users)"
+        text email
+        text encrypted_password "hashed by Supabase"
+    }
+    users {
+        uuid id PK
+        uuid auth_id UK, FK "auth.users(id), on delete cascade"
+        text name
+        text email UK
+    }
+    searches {
+        uuid id PK
+        uuid user_id FK
+        text name
+        date start_date "null = not sure yet"
+        date end_date
+        int date_flex_days
+        numeric min_price
+        numeric max_price
+        int stay_months "for the cost math"
+        numeric beds_min
+        numeric beds_max
+        numeric baths_min
+        numeric baths_max
+        int max_commute_minutes "longest drive allowed"
+        text furnished "any, furnished, unfurnished"
+        boolean needs_pets
+        text_array cities
+        text_array must_haves
+        text_array nice_to_haves
+        timestamptz last_run_at "last searched"
+    }
+    destinations {
+        uuid id PK
+        uuid search_id FK "null when owned by a user"
+        uuid user_id FK "null when owned by a search"
+        text label
+        text address
+        float lat "from geocoding the address"
+        float lng
+        text city "from geocoding; a search's general area"
+        int max_minutes
+        timestamptz created_at
+    }
+    short_term_quotes {
+        uuid id PK
+        uuid user_id FK
+        uuid listing_id FK "unique with user_id"
+        text short_term_policy "none, premium, flat_fee, both, refuses"
+        numeric short_term_monthly_premium
+        numeric short_term_flat_fee
+        int min_lease_months
+        text phone
+        text notes
+        timestamptz quoted_at
+    }
+    user_listings {
+        uuid user_id PK, FK
+        uuid listing_id PK, FK
+        text status "new, saved, rejected (contacted: older rows)"
+        text notes
+        numeric rent_override "your number; null = the listing's"
+        numeric utilities_monthly_override
+        numeric move_in_fees_override "one-time total"
+        numeric deposit_override "refundable; not in the total"
+        timestamptz updated_at
+    }
+    commutes {
+        uuid listing_id PK, FK
+        uuid destination_id PK, FK
+        int minutes "drive time, no traffic"
+        timestamptz computed_at
+    }
+    ai_summaries {
+        uuid id PK
+        uuid listing_id FK "unique with search_id"
+        uuid search_id FK
+        text_array pros
+        text_array cons
+        jsonb estimated_costs "low/high/stated/reason per cost"
+        text model
+        timestamptz created_at
+    }
 ```
 
 The biggest change from the proposal is the **vendors** table. On 11/18 I interviewed someone who rents short-term. They explained that the short-term price is set by the **property manager**, not by each listing. So one phone call ("+$150/mo for under 12 months") answers the question for every unit that company manages. Short-term terms moved from per-listing quotes to the vendor. `short_term_quotes` stayed for posts that name no landlord.
