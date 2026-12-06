@@ -56,17 +56,7 @@ flowchart LR
 
 ### Database (ERD)
 
-**How to read the diagram.** Each box is one table. It lists every column, with its type on the left, then the column name, then a key marker: **PK** (primary key), **FK** (foreign key), or **UK** (unique). Coded columns have a short note on the right listing their allowed values or meaning. Each line joins two tables and is labeled with the foreign key column that makes the link; for example, `listings.vendor_id` points to `vendors.id`. The line ends show how many rows can be on each side: `||` = exactly one, `o|` = zero or one, and the crow's foot `o{` = zero or more.
-
-There are 12 boxes:
-
-- **`listings`** (center) is the hub: one row per real rental post, with its rent, size, utilities, fees, lease terms, and the fields the AI fills in. Almost every other table links to it.
-- **Shared by everyone:** `sources` (the site a listing came from), `vendors` (property managers and their short-term terms), `price_snapshots` (rent history), and `commutes` (cached drive minutes between a listing and a destination).
-- **Owned by one user:** `searches`, `destinations` (commute points), `user_listings` (saved / not interested, notes, and your own cost numbers), `short_term_quotes`, and `ai_summaries` (made for a listing within one search).
-- **Logins:** `auth_users` is Supabase Auth's own account table (email and hashed password). Our `users` table links to it through `users.auth_id`.
-- **Linking tables:** `user_listings` and `commutes` use two foreign keys together as their primary key (PK, FK), so each user–listing or listing–destination pair appears only once.
-
-More background on each table, and how the design changed, is in [ERD.md](ERD.md). The original design is in [PROPOSAL.md](PROPOSAL.md#initial-erd).
+`listings` is the hub, and the most interesting design choice is next to it: short-term pricing lives on `vendors`, not on each listing. A user interview showed that the property manager sets the short-term price, so one phone call answers it for every unit they manage. `short_term_quotes` covers posts that name no landlord. Listings, vendors, and drive times are shared by everyone. Searches, saved listings, notes, quotes, and your own cost numbers belong to one user. `listings.created_by` keeps pasted listings private to the person who pasted them. `commutes` is a cache keyed by listing and destination, so each drive time is looked up only once. `ai_summaries` is keyed by listing *and* search, because pros and cons depend on what you're looking for. `users.auth_id` ties each account to Supabase Auth with cascade delete. The original design is in [PROPOSAL.md](PROPOSAL.md#initial-erd).
 
 ```mermaid
 erDiagram
@@ -233,8 +223,6 @@ erDiagram
         timestamptz created_at
     }
 ```
-
-The biggest change from the proposal is the **vendors** table. On 11/18 I interviewed someone who rents short-term. They explained that the short-term price is set by the **property manager**, not by each listing. So one phone call ("+$150/mo for under 12 months") answers the question for every unit that company manages. Short-term terms moved from per-listing quotes to the vendor. `short_term_quotes` stayed for posts that name no landlord.
 
 ### How a stay total is built
 
