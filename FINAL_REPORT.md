@@ -6,7 +6,7 @@ CS 452 Final Project · Repo: https://github.com/Cate444/ApartmentFinder · Live
 
 ## Project summary
 
-ApartmentFinder helps people who need housing for a few months (an internship, a contract, a move) find a rental in Utah County and see what the **whole stay** will really cost. It collects over 1,000 listings from Craigslist and Rentler (plus any post you paste in) into one Postgres database. It then ranks them against your search by total cost: rent, the short-term premium a landlord charges for a lease under 12 months, utilities, and move-in fees. Each listing also shows drive times to the places you need to go and an AI summary of its pros and cons. This is a place to compare the over all cost and benefits of a short term stay. 
+ApartmentFinder helps people who need housing for a few months (an internship, a contract, a move) find a rental in Utah County and see what the **whole stay** will really cost. It collects over 1,000 listings from Craigslist and Rentler (plus any post you paste in) into one Postgres database. It then ranks them against your search by total cost: rent, the short-term premium a landlord charges for a lease under 12 months, utilities, and move-in fees. Each listing also shows drive times to the places you need to go and an AI summary of its pros and cons. It's one place to compare the overall cost and benefits of a short-term stay.
 
 ## Demo
 
@@ -263,11 +263,11 @@ I built this with Claude Code (an AI coding assistant) as a pair programmer, in 
 
 ## Why this project is interesting to me
 
-> **DRAFT: check this sounds like you, then delete this line.**
+I'm getting married, and we need a place for just a few months before we graduate and move away. We need married housing, with a lease shorter than the usual 12 months, close enough to two commutes: one of us will be in school and the other working. Looking was frustrating. Listings are scattered across Craigslist, Rentler, KSL, and Facebook. Most don't say whether a short lease is even possible, and the ones that do bury the price ("+\$150/mo", "a \$500 fee") in the description. I was tired of finding a place and then doing the math by hand to see what a few months there would really cost, and the cheapest monthly rent often wasn't the cheapest stay.
 
-I'm getting married, and we need a place for just a few months: married housing, close enough to both of our commutes, for a stay shorter than a normal 12-month lease. Looking for it was frustrating. Listings are scattered across Craigslist, Rentler, KSL, and Facebook. Most don't say whether a short lease is even possible, and the ones that do bury the price ("+\$150/mo", "a \$500 fee") in the description. Comparing two places meant doing the math by hand, and the cheapest monthly rent was often not the cheapest stay.
+I also knew we'd be doing this all again this summer, when we move for work. So I wanted a tool that tells me how far my commutes are and the total cost of living somewhere for a short time. I started with Utah County, and in six months I'll re-scrape and use it to find a place wherever we end up.
 
-It's also a real database problem. The data comes from messy, inconsistent sources and has to be cleaned into one schema. The key fact (the short-term price) lives on a different entity than the listing (the property manager). The answer users care about, the total cost of the stay, is computed by combining several tables.
+It's also a real database problem. The data comes from messy, inconsistent sources and has to be cleaned into one schema. The key fact (the short-term price) lives on a different entity than the listing (the property manager). And the answer users care about, the total cost of the stay, is computed by combining several tables.
 
 ## Failover, scaling, performance, authentication, concurrency
 
@@ -324,7 +324,7 @@ It's also a real database problem. The data comes from messy, inconsistent sourc
 | Price snapshots | 1,160+ |
 | Tables / migrations | 11 tables, 9 migrations |
 | User feedback | 1 interview + 2 rounds of user testing (4 testers) |
-| Hours | 28.75 so far, of a 30-hour budget (see [PROJECT_LOG.md](PROJECT_LOG.md)) |
+| Hours | 29.75, of a 30-hour budget (see [PROJECT_LOG.md](PROJECT_LOG.md)) |
 | AI cost | \$2.62 so far (budget was under \$10): reading 1,100+ crawled posts, plus AI overviews and pasted listings |
 
 ## Plan vs. what got built
