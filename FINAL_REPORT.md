@@ -12,7 +12,7 @@ ApartmentFinder helps people who need housing for a few months (an internship, a
 
 ▶️ **Watch the demo on YouTube:** https://youtu.be/qTpBUo-tJbY
 
-[![ApartmentFinder demo video](https://img.youtube.com/vi/qTpBUo-tJbY/hqdefault.jpg)](https://youtu.be/qTpBUo-tJbY)
+[![ApartmentFinder demo video](https://i.ytimg.com/vi/qTpBUo-tJbY/mqdefault.jpg)](https://youtu.be/qTpBUo-tJbY)
 
 ## Diagrams
 
