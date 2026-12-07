@@ -24,4 +24,5 @@ CS 452 Final Project. See [PLAN.md](PLAN.md) for the project plan.
 | 12/07/2026 | Wrote the collaboration report: time spent on user feedback and class, scraping check-ins with Owen, and how the interview, presentation feedback (Trulia → Rentler), and user tests shaped the project | 1 |
 | 12/07/2026 | Recorded and uploaded the demo video and added it to the final report; fixed AI overviews on the live site (the OpenAI key was missing from Vercel's environment variables) | 0.75 |
 | 12/07/2026 | Finished the final report: wrote why the project matters to me, added the AI cost, the demo video, and the class channel post link, fixed dollar amounts showing as math on GitHub, and checked everything before submitting | 1 |
-| **Total** | | **29.75** |
+| 12/07/2026 | Reviewed the finished project with a friend: walked them through the app and report and asked for feedback | 0.5 |
+| **Total** | | **30.25** |

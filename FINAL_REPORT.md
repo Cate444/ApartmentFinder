@@ -324,7 +324,7 @@ It's also a real database problem. The data comes from messy, inconsistent sourc
 | Price snapshots | 1,160+ |
 | Tables / migrations | 11 tables, 9 migrations |
 | User feedback | 1 interview + 2 rounds of user testing (4 testers) |
-| Hours | 29.75, of a 30-hour budget (see [PROJECT_LOG.md](PROJECT_LOG.md)) |
+| Hours | 30.25, against a 30-hour budget (see [PROJECT_LOG.md](PROJECT_LOG.md)) |
 | AI cost | \$2.62 so far (budget was under \$10): reading 1,100+ crawled posts, plus AI overviews and pasted listings |
 
 ## Plan vs. what got built
