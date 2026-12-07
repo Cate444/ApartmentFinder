@@ -341,7 +341,7 @@ It's also a real database problem. The data comes from messy, inconsistent sourc
 
 ## Class channel post
 
-> **TODO:** link to your post in the class channel here.
+[My post in the CS 452 "Report - Final Project" channel](https://teams.microsoft.com/l/message/19:b7a9fa30a7b445a086318d36000bc4af@thread.tacv2/1796679048953?tenantId=c6fc6e9b-51fb-48a8-b779-9ee564b40413&groupId=a934451f-d246-405c-b387-774fdd5b47c2&parentMessageId=1796679048953&teamName=CS%20452%20(Fall%202026)%20001&channelName=Report%20-%20Final%20Project&createdTime=1796679048953) (visible to class members in Teams)
 
 ## Sharing
 
