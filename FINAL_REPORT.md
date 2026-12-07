@@ -330,7 +330,7 @@ It's also a real database problem. The data comes from messy, inconsistent sourc
 | Price snapshots | 1,160+ |
 | Tables / migrations | 11 tables, 9 migrations |
 | User feedback | 1 interview + 2 rounds of user testing (4 testers) |
-| Hours | 27 so far, of a 30-hour budget (see [PROJECT_LOG.md](PROJECT_LOG.md)) |
+| Hours | 28 so far, of a 30-hour budget (see [PROJECT_LOG.md](PROJECT_LOG.md)) |
 | AI cost | **TODO:** check the OpenAI usage page (budget was under $10) |
 
 ## Plan vs. what got built
