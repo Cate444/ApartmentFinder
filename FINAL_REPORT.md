@@ -10,15 +10,9 @@ ApartmentFinder helps people who need housing for a few months (an internship, a
 
 ## Demo
 
-> **TODO:** add the demo video or GIF here, e.g. `![Demo](docs/demo.gif)` or a YouTube/Loom link.
+▶️ **Watch the demo on YouTube:** https://youtu.be/qTpBUo-tJbY
 
-Suggested demo path (about 2 minutes):
-
-1. Welcome page → **Start a new search**: 4 months, commute to work in Lehi and school at BYU, max 30-minute drive, budget, nice-to-haves.
-2. Results ranked by total cost, with the longest drive for each listing.
-3. Open a listing: AI overview, **How we got the total** line by line, and **Edit numbers**.
-4. **Short-term price** box: record "+$100/mo" from a phone call, and the total updates.
-5. **Paste a listing** from Facebook Marketplace, and it appears with its own total and drive times.
+[![ApartmentFinder demo video](https://img.youtube.com/vi/qTpBUo-tJbY/hqdefault.jpg)](https://youtu.be/qTpBUo-tJbY)
 
 ## Diagrams
 
