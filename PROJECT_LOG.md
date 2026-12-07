@@ -22,4 +22,5 @@ CS 452 Final Project. See [PLAN.md](PLAN.md) for the project plan.
 | 12/06/2026 | Reworked the ERD in the final report and ERD.md: every table now shows all of its columns with primary, foreign, and unique keys, each link is labeled with its foreign key column, and a short paragraph explains the interesting design choices | 0.5 |
 | 12/07/2026 | Watched classmates' final project presentations | 1 |
 | 12/07/2026 | Wrote the collaboration report: time spent on user feedback and class, scraping check-ins with Owen, and how the interview, presentation feedback (Trulia → Rentler), and user tests shaped the project | 1 |
-| **Total** | | **28** |
+| 12/07/2026 | Recorded and uploaded the demo video and added it to the final report; fixed AI overviews on the live site (the OpenAI key was missing from Vercel's environment variables) | 0.75 |
+| **Total** | | **28.75** |
